@@ -5,10 +5,12 @@ DataAnalyzer 클래스 하나로 데이터 로드 → 결측치 처리 → 피�
 분석 노트북(notebooks/analysis_report.ipynb)은 이 클래스를 import 해서
 결과 확인·시각화·해석만 맡는다.
 
-사용 라이브러리: 표준 라이브러리(pathlib), NumPy, Pandas, Matplotlib
+사용 라이브러리: 표준 라이브러리(pathlib, concurrent.futures),
+NumPy, Pandas, Matplotlib
 (Matplotlib은 이미지 파일을 배열로 읽는 imread에만 쓴다.)
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -26,6 +28,8 @@ IMAGE_HEIGHT = 96                    # 원본 1750x1166(세로x가로)을
 IMAGE_WIDTH = 64                     # 비율(약 3:2)을 유지해 줄인 크기
 GRAY_WEIGHTS = np.array([0.299, 0.587, 0.114])  # RGB → 밝기(ITU-R BT.601)
 HISTOGRAM_EDGES = [0, 64, 128, 192, 256]  # 밝기 4구간: 어두움 ~ 밝음
+DEFAULT_IMAGE_WORKERS = 8            # 이미지 읽기 스레드 수 (측정: 아래 참고)
+# 사진 600장 기준 1개 8.21초 → 4개 3.78초 → 8개 3.33초 (12코어 PC)
 
 # ----- 분석 기본값 -----
 DEFAULT_IQR_MULTIPLIER = 1.5
@@ -64,12 +68,17 @@ def read_image_resized(path, height=IMAGE_HEIGHT, width=IMAGE_WIDTH):
     return image[rows][:, cols, :3]          # 알파 채널이 있으면 버린다
 
 
-def load_product_images(image_dir, article_ids, cache_path=None):
+def load_product_images(image_dir, article_ids, cache_path=None,
+                        max_workers=DEFAULT_IMAGE_WORKERS):
     """상품 ID 순서대로 이미지를 읽어 (N, H, W, 3) 배열 하나로 쌓는다.
 
     JPG 3,000장을 매번 다시 읽으면 오래 걸리므로, cache_path를 주면
     줄인 배열을 .npz로 저장해 두고 다음 실행부터 그 파일을 읽는다.
     캐시의 상품 ID 순서가 요청과 다르면 캐시를 쓰지 않는다.
+
+    max_workers가 2 이상이면 스레드 여러 개가 파일을 동시에 읽는다.
+    JPG 해독은 GIL(한 번에 한 스레드만 파이썬 코드를 실행하는 잠금)을
+    풀고 C 코드로 진행되므로 스레드로도 빨라진다. 1이면 한 장씩 읽는다.
     """
     article_ids = list(article_ids)
     if cache_path is not None and Path(cache_path).exists():
@@ -77,9 +86,15 @@ def load_product_images(image_dir, article_ids, cache_path=None):
         if list(cached["article_ids"]) == article_ids:
             return cached["images"]
 
-    # 파일 읽기는 한 장씩일 수밖에 없다. 통계 계산은 아래에서 배열로 한다.
-    resized = [read_image_resized(Path(image_dir) / f"{aid}.jpg")
-               for aid in article_ids]
+    # 파일 읽기는 한 장씩(또는 스레드별로 한 장씩) 할 수밖에 없다.
+    # 통계 계산은 아래에서 쌓은 배열 하나로 한다.
+    paths = [Path(image_dir) / f"{aid}.jpg" for aid in article_ids]
+    if max_workers > 1:
+        # map은 입력 순서대로 결과를 돌려주므로 ID와 이미지 순서가 같다.
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            resized = list(executor.map(read_image_resized, paths))
+    else:
+        resized = [read_image_resized(path) for path in paths]
     images = np.stack(resized)               # (N, H, W, 3)
 
     if cache_path is not None:

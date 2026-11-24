@@ -41,14 +41,13 @@ python -m venv .venv
 Expand-Archive $HOME\Downloads\hm_sample.zip -DestinationPath data\raw
 ```
 
-3. 노트북을 위에서부터 끝까지 실행합니다.
+3. 노트북을 위에서부터 끝까지 실행하고 실행 기록을 남깁니다. `--fresh`는 이미지 캐시를 지우고 사진을 새로 읽습니다.
 
 ```powershell
-cd notebooks
-..\.venv\Scripts\jupyter nbconvert --to notebook --execute --inplace analysis_report.ipynb
+.venv\Scripts\python scripts\run_notebook.py --fresh
 ```
 
-`..\.venv\Scripts\jupyter notebook`으로 열어 `Run All`을 해도 됩니다. 성공하면 `outputs/figures/`에 PNG 9개가 생기고, RFM 셀에 `고객 수: 30000`과 `F 점수별 고객 수: {1: 16452, 2: 6837, 3: 3215, 4: 2385, 5: 1111}`가 출력됩니다. 첫 실행은 사진 3,000장을 읽느라 약 40초 걸리고, 줄인 이미지 배열을 `data/processed/`에 저장해 두므로 다음 실행부터는 약 15초면 끝납니다.
+이 스크립트는 nbconvert로 노트북을 새 커널에서 실행해 결과를 노트북에 저장하고, 실행 시각·소요 시간·라이브러리 버전·셀별 오류 수·저장된 그림·핵심 결과 수치를 [outputs/run_log.txt](outputs/run_log.txt)에 기록합니다. 셀에 오류가 있으면 종료 코드 1로 끝납니다. 성공하면 `outputs/figures/`에 PNG 9개가 생기고, 로그에 `F 점수별 고객 수: {1: 16452, 2: 6837, 3: 3215, 4: 2385, 5: 1111}`가 찍힙니다. 캐시를 지운 첫 실행은 약 30초 걸리고, 줄인 이미지 배열을 `data/processed/`에 저장해 두므로 다음 실행부터는 사진 읽기를 건너뜁니다. `.venv\Scripts\jupyter notebook`으로 열어 `Run All`을 해도 됩니다.
 
 ## 사용법
 
@@ -78,6 +77,7 @@ print(analyzer.summarize_segments())
 | `strategy`, `group_col` | `handle_missing_values()` | `group_median` | `group_mean`, `group_mode`, `constant`, `drop` 선택 |
 | `reference_date` | `calculate_rfm()` | 최종 구매일 | 다른 분석 기준일로 Recency 계산 |
 | `frequency_edges` | `calculate_rfm()` | `[0, 1, 2, 3, 5, inf]` | `None`이면 F도 R·M처럼 순위 5등분 |
+| `max_workers` | `load_product_images()` | 8 | 사진을 동시에 읽을 스레드 수. 1이면 한 장씩 |
 | `IMAGE_HEIGHT`, `IMAGE_WIDTH` | `src/pipeline.py` 상수 | 96, 64 | 줄일 이미지 크기. 바꾸면 캐시 파일 이름도 바꿔야 함 |
 
 ## 파일 구성
@@ -87,7 +87,9 @@ print(analyzer.summarize_segments())
 | `src/pipeline.py` | `DataAnalyzer` 클래스와 IQR 경계 계산·이미지 읽기·이미지 피처 함수 |
 | `notebooks/analysis_report.ipynb` | 단계별 분석·시각화·해석 리포트 (실행 결과 포함) |
 | `scripts/make_hm_sample.py` | Kaggle 노트북에서 대회 데이터를 잘라 샘플 zip을 만드는 스크립트 |
+| `scripts/run_notebook.py` | 노트북 전체 실행과 실행 기록 저장 |
 | `outputs/figures/` | 노트북이 저장한 차트 PNG 9개 |
+| `outputs/run_log.txt` | 마지막 노트북 실행 기록 (시각·소요 시간·오류 수·그림·핵심 수치) |
 | `requirements.txt` | 필요한 라이브러리와 확인한 버전 |
 | `data/` | 샘플 데이터와 이미지 캐시 (저장소에 올리지 않음) |
 
@@ -136,7 +138,7 @@ print(analyzer.summarize_segments())
 
 | 단계 | 처리 | 결과 |
 | --- | --- | --- |
-| 결측치 | FN·Active 빈칸 → 0, 회원 상태·뉴스 빈도는 그룹 최빈값, 나이는 회원 상태별 중앙값, 설명은 같은 상품코드 최빈값 | 나이 528행·설명 43행 등 대치, 남은 결측 0 |
+| 결측치 | FN·Active 빈칸 → 0, 회원 상태·뉴스 빈도는 그룹 최빈값, 나이는 회원 상태별 중앙값, 설명은 같은 상품코드 최빈값. 나이의 그룹 키인 회원 상태를 먼저 채움 | 나이 528행·설명 43행 등 대치, 남은 결측 0 |
 | 이미지 | JPG를 `(96, 64, 3)`으로 줄여 `(3000, 96, 64, 3)`로 쌓고, 흑백 변환 후 `axis=(1, 2)`로 평균·표준편차 | 반복문 계산과의 최대 차이 0.0 |
 | 이상치 | IQR 1.5배 경계로 자르기(clipping), 분포·상관 분석에만 사용 | price 3,476행(2.35%), 상품 판매량 205개(6.83%) |
 | 상관 | 상품 단위 Pearson(원본)과 Spearman(처리 후) 비교 | 설명 길이-가격 0.49, 사진 밝기-가격 -0.20, 사진 밝기-판매량 -0.02 |
@@ -148,6 +150,37 @@ print(analyzer.summarize_segments())
 - 주문번호가 없어 Frequency를 구매일 수로 셌습니다. 같은 날 매장과 온라인에서 따로 산 경우도 1회입니다.
 - 세그먼트 규칙의 점수 경계는 분석자가 정한 기준입니다. 경계를 바꾸면 그룹 크기가 달라집니다.
 - 이미지 피처는 밝기·대비·윤곽만 담고 옷의 종류나 모양은 모릅니다.
+- **그룹별 대치는 분산을 줄이고 그룹 차이를 과장할 수 있습니다.** 채운 나이 528행은 모두 그룹 중앙값(30세 423행, 35세 105행) 하나로 들어가, PRE-CREATE 그룹의 나이 표준편차가 13.13에서 12.77로 약 2.7% 줄었습니다. 관측값 기준 ACTIVE와 PRE-CREATE의 평균 나이 차이는 3.5세인데, 채운 행끼리는 중앙값 차이인 5세로 고정됩니다. 이번에는 대치 비율이 0.36%라 영향이 작지만, 비율이 높은 데이터라면 대치 전 관측값으로 분포·그룹 비교를 따로 확인하고 '대치 여부' 표시 컬럼을 함께 남겨야 합니다(노트북 2절).
+
+## 대용량 이미지 처리 설계
+
+사진 읽기는 이 파이프라인에서 가장 오래 걸리는 단계입니다(3,000장을 한 장씩 읽으면 38.1초). 상품이 수만 장으로 늘어날 때를 대비한 방법과 적용 여부를 정리했습니다. 측정값은 12코어 Windows PC에서 같은 3,000장으로 잰 것입니다.
+
+| 방법 | 내용 | 적용 여부·근거 |
+| --- | --- | --- |
+| 스레드 병렬 읽기 | `ThreadPoolExecutor`로 파일 읽기·JPG 해독을 동시에 진행. 해독은 GIL을 풀고 C 코드로 돌아 스레드로도 빨라진다 | 적용(`max_workers=8`): 38.1초 → 16.2초, 결과 배열은 한 장씩 읽은 것과 완전히 같음 |
+| 캐시 | 줄인 배열 `(3000, 96, 64, 3)`, 약 55MB를 `.npz`로 저장 | 적용: 두 번째 실행부터 사진 읽기 생략 |
+| 프로세스 병렬 | `ProcessPoolExecutor`로 CPU 코어마다 별도 프로세스 | 미적용: 해독이 이미 GIL 밖에서 돌아 스레드로 충분하고, 프로세스는 결과 배열을 주고받는 비용이 더 든다. 해독 외 파이썬 계산이 커지면 검토 |
+| 배치(청크) 처리 | 1,000장씩 읽어 피처만 계산하고 배열은 버림. 피처는 사진당 숫자 7개라 상품 수가 늘어도 메모리가 거의 늘지 않는다 | 미적용: 3,000장은 55MB라 한 번에 올려도 된다. 원본 크기 그대로 쌓으면 1장 약 6MB, 10만 장 약 600GB라 수만 장 이상에서는 필요 |
+| 샘플링 | 판매량 구간별로 일정 수만 뽑아 피처 분포를 먼저 확인 | 탐색 단계에서 유효. 단, 상품별 피처를 구매 행에 붙이려면 결국 전 상품을 계산해야 한다 |
+
+## 머신러닝 확장 설계
+
+이 미션은 예측 모델을 요구하지 않지만, 이후 머신러닝 미션에서 이 데이터를 쓸 때의 설계를 정리했습니다. 수치는 현재 샘플로 확인한 값입니다.
+
+- **목표(타깃)**: 고객이 다음 30일 안에 다시 사는가(재구매 여부, 0/1). 2020-08-23까지 구매한 고객 24,186명 중 29.4%가 2020-08-24 ~ 09-22에 다시 샀습니다.
+- **분할**: 시간 기준. 피처는 기준일 이전(06-23 ~ 08-23) 기록으로만 만들고, 타깃은 기준일 이후 기록으로만 정합니다. 기준일 이후 정보가 피처에 섞이면 미래를 보고 맞히는 누수가 됩니다. 고객을 무작위로 나누는 대신 기준일을 한 주씩 옮기며 여러 번 검증합니다.
+
+| 피처 | 만드는 방법 | 전처리 |
+| --- | --- | --- |
+| Recency, Frequency, Monetary | 기준일까지의 기록으로 `calculate_rfm(reference_date=기준일)` | 수치. Monetary는 로그 변환 후 표준화 |
+| 온라인 구매 비율 | 고객별 `sales_channel_id == 2` 비율 | 수치(0~1) 그대로 |
+| 나이 | `age` (회원 상태별 중앙값 대치) | 수치 + '나이 대치 여부' 0/1 컬럼 추가 |
+| 회원 상태, 뉴스 수신 빈도 | `club_member_status`, `fashion_news_frequency` | 범주 → 원-핫 인코딩 |
+| 상품군 구성 | 고객이 산 상품 중 상의·하의·수영복 등 비율 | 수치(0~1) |
+| 산 상품의 사진·설명 피처 평균 | 고객이 산 상품의 `image_mean`, `image_std`, `desc_length` 평균 | 수치 → 표준화. 상관이 −0.96인 `image_mean`·`image_std`는 하나만 사용 |
+
+표준화·대치에 쓰는 평균·중앙값은 학습 구간 데이터로만 계산하고, 같은 값을 검증 구간에 그대로 적용합니다.
 
 ## 학습 자료
 
@@ -172,7 +205,8 @@ print(analyzer.summarize_segments())
 | 이미지 히스토그램·엣지 피처 | 보너스 1 | `calculate_image_features()` | 구현: `image_edge`, `image_hist_1~4` |
 | 코호트 분석, Plotly | 보너스 2·3 | - | 미구현 |
 
-- 노트북은 이미지 캐시를 지운 상태에서 새 커널로 처음부터 끝까지 실행해 오류·경고 없이 출력을 저장했습니다(약 40초).
-- 사용 라이브러리는 NumPy·Pandas·Matplotlib·Seaborn과 표준 라이브러리(pathlib, shutil)뿐입니다. JPG는 미션이 허용한 `imread()`(`matplotlib.pyplot.imread`)로 읽습니다. Matplotlib이 JPG를 해독할 때 내부적으로 Pillow를 쓰지만, 코드에서 Pillow를 직접 부르지 않고 크기 조절·흑백 변환·통계는 NumPy 배열 연산으로 직접 합니다. OpenCV·scikit-learn·자동 EDA 라이브러리는 쓰지 않았습니다.
+- 노트북 실행 증거는 [outputs/run_log.txt](outputs/run_log.txt)입니다. 이미지 캐시를 지운 상태(`--fresh`)에서 새 커널로 실행했고, 코드 셀 28개가 모두 실행되어 오류·stderr 출력 0건, 소요 시간 29.5초, 그림 9개 저장을 기록했습니다. 로그 끝의 nbconvert 출력에 나오는 `RuntimeWarning`·`WARNING` 두 줄은 Windows에서 Jupyter 커널 통신 방식에 대해 나오는 안내이며 노트북 셀의 오류가 아닙니다.
+- 6종 차트 9개 모두 제목과 x·y축 레이블이 있습니다. 박스플롯의 x축에는 처리 전후 행 수를 적었습니다.
+- 사용 라이브러리는 NumPy·Pandas·Matplotlib·Seaborn과 표준 라이브러리(pathlib, shutil, concurrent.futures)뿐입니다. JPG는 미션이 허용한 `imread()`(`matplotlib.pyplot.imread`)로 읽습니다. Matplotlib이 JPG를 해독할 때 내부적으로 Pillow를 쓰지만, 코드에서 Pillow를 직접 부르지 않고 크기 조절·흑백 변환·통계는 NumPy 배열 연산으로 직접 합니다. OpenCV·scikit-learn·자동 EDA 라이브러리는 쓰지 않았습니다.
 - `scripts/make_hm_sample.py`는 Kaggle 노트북에서 실제로 실행한 추출 코드를 함수 단위로 정리한 것입니다. 정리 후 버전을 Kaggle에서 다시 실행해 보지는 않았습니다.
 - 차트에는 한글 제목을 썼습니다. Windows(맑은 고딕)·macOS(AppleGothic)에서는 한글 글꼴을 자동으로 고르지만, 한글 글꼴이 없는 환경에서는 글자가 네모로 보일 수 있습니다.
