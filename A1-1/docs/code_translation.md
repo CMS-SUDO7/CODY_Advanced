@@ -110,9 +110,9 @@ A는 구매 행이 3개지만 구매일이 2개라 Frequency 2다. 고정 경계
 
 import 줄, 빈 줄, 주석만 있는 줄, 독스트링, 괄호만 있는 줄은 제외했다. 번호는 실제 파일의 줄 번호다.
 
-### 상수와 도우미 함수 (21~138줄)
+### 상수와 도우미 함수 (21~142줄)
 
-이름 붙은 상수로 '왜 그 값인지'를 드러냈다. `calculate_iqr_bounds`는 IQR 수식을 그대로 옮긴 함수이고, 이미지 함수 네 개는 '파일 읽기 → 쌓기 → 흑백 → 통계' 순서로 이어진다. 반복문은 파일을 읽을 때(95·97줄)와 히스토그램 구간 4개를 돌 때(135줄)만 쓰고, 픽셀 계산은 모두 배열 연산이다. 파일 읽기는 기본으로 스레드 8개가 나눠 맡는다(94~95줄).
+이름 붙은 상수로 '왜 그 값인지'를 드러냈다. `calculate_iqr_bounds`는 IQR 수식을 그대로 옮긴 함수이고, 이미지 함수 네 개는 '파일 읽기 → 쌓기 → 흑백 → 통계' 순서로 이어진다. 반복문은 파일을 읽을 때(95·97줄)와 히스토그램 구간 4개를 돌 때(139줄)만 쓰고, 픽셀 계산은 모두 배열 연산이다. 파일 읽기는 기본으로 스레드 8개가 나눠 맡는다(94~95줄).
 
 | 원본 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -159,265 +159,265 @@ import 줄, 빈 줄, 주석만 있는 줄, 독스트링, 괄호만 있는 줄은
 | 102 | `np.savez(cache_path, images=images, article_ids=article_ids)` | 이미지 배열과 상품 ID 목록을 한 `.npz` 파일에 이름을 붙여 저장한다. |
 | 103 | `return images` | 쌓은 이미지 배열을 반환한다. |
 | 106 | `def to_grayscale(images):` | 컬러 배열을 흑백 밝기 배열로 바꾸는 함수 정의. |
-| 112 | `return images.astype(np.float64) @ GRAY_WEIGHTS` | `astype(np.float64)`로 uint8을 실수로 바꾼 뒤 `@`(행렬곱)를 한다. `(3000, 96, 64, 3) @ (3,)`은 마지막 축 3개 값에 가중치를 곱해 더하므로 결과는 `(3000, 96, 64)`다. 예: (R,G,B)=(200,100,50)이면 0.299×200+0.587×100+0.114×50=124.2. 가중치가 실수라 `astype` 없이도 결과는 실수가 되지만, 이후 평균·표준편차를 실수로 계산한다는 의도를 코드에 드러내려고 명시한다. |
-| 115 | `def calculate_image_features(gray_images):` | 흑백 배열에서 이미지별 피처를 계산하는 함수 정의. |
-| 121 | `image_axes = (1, 2)` | 줄일 축을 이름 있는 변수로 둔다. 축 0은 이미지 번호, 1은 세로, 2는 가로다. |
-| 122 | `features = {` | 피처 이름과 값을 담을 사전을 만든다. |
-| 123 | `"image_mean": gray_images.mean(axis=image_axes),   # 전체 밝기` | `mean(axis=(1, 2))`는 세로·가로 축을 함께 없애고 이미지 축만 남긴다. 결과 shape `(3000,)`, 이미지마다 평균 밝기 하나다. |
-| 124 | `"image_std": gray_images.std(axis=image_axes),     # 명암 대비` | 같은 방식의 표준편차. 밝기가 평균에서 얼마나 퍼져 있는지, 즉 명암 대비다. NumPy `std`는 기본적으로 n으로 나누는 모집단 표준편차다. |
-| 128 | `horizontal_diff = np.abs(np.diff(gray_images, axis=2))` | `np.diff(axis=2)`는 가로 방향으로 옆 픽셀과의 차이를 구한다. 가로가 64 → 63칸으로 하나 줄어 `(3000, 96, 63)`이 된다. `np.abs`로 크기만 남긴다. |
-| 129 | `vertical_diff = np.abs(np.diff(gray_images, axis=1))` | 세로 방향(axis=1)으로 아래 픽셀과의 차이. `(3000, 95, 64)`. |
-| 130 | `features["image_edge"] = (horizontal_diff.mean(axis=image_axes)` | 두 차이 배열의 이미지별 평균을 구해 더한다. 모양은 달라도 `axis=(1, 2)` 평균 결과는 둘 다 `(3000,)`이라 더할 수 있다. |
-| 131 | `+ vertical_diff.mean(axis=image_axes)) / 2` | (위 줄에 이어짐) 2로 나눠 가로·세로 평균을 낸다. 윤곽이 많은(무늬·주름이 많은) 사진일수록 값이 크다. |
-| 134 | `bin_pairs = zip(HISTOGRAM_EDGES[:-1], HISTOGRAM_EDGES[1:])` | `zip`으로 경계 목록을 한 칸 어긋나게 짝지어 (0,64), (64,128), (128,192), (192,256) 구간 쌍을 만든다. |
-| 135 | `for bin_index, (low, high) in enumerate(bin_pairs, start=1):` | 구간마다 반복한다. `enumerate(..., start=1)`로 구간 번호를 1부터 붙인다. 반복은 4번뿐이고, 각 반복 안의 계산은 3,000장 전체에 대한 배열 연산이다. |
-| 136 | `in_bin = (gray_images >= low) & (gray_images < high)` | 픽셀마다 이 구간에 속하면 True인 불리언 배열 `(3000, 96, 64)`. `&`는 두 조건이 모두 True인 원소만 True로 만든다. |
-| 137 | `features[f"image_hist_{bin_index}"] = in_bin.mean(axis=image_axes)` | True=1, False=0으로 평균을 내면 '구간에 속한 픽셀 비율'이 된다. `image_hist_1`(어두움) ~ `image_hist_4`(밝음) 4개 컬럼이 생긴다. |
-| 138 | `return features` | 피처 사전을 반환한다. 값은 모두 길이 3,000인 1차원 배열이다. |
+| 116 | `return images.astype(np.float64) @ GRAY_WEIGHTS` | `astype(np.float64)`로 uint8을 실수로 바꾼 뒤 `@`(행렬곱)를 한다. `(3000, 96, 64, 3) @ (3,)`은 마지막 축 3개 값에 가중치를 곱해 더하므로 결과는 `(3000, 96, 64)`다. 예: (R,G,B)=(200,100,50)이면 0.299×200+0.587×100+0.114×50=124.2. 가중치가 실수라 `astype` 없이도 결과는 실수가 되지만, 이후 평균·표준편차를 실수로 계산한다는 의도를 코드에 드러내려고 명시한다. |
+| 119 | `def calculate_image_features(gray_images):` | 흑백 배열에서 이미지별 피처를 계산하는 함수 정의. |
+| 125 | `image_axes = (1, 2)` | 줄일 축을 이름 있는 변수로 둔다. 축 0은 이미지 번호, 1은 세로, 2는 가로다. |
+| 126 | `features = {` | 피처 이름과 값을 담을 사전을 만든다. |
+| 127 | `"image_mean": gray_images.mean(axis=image_axes),   # 전체 밝기` | `mean(axis=(1, 2))`는 세로·가로 축을 함께 없애고 이미지 축만 남긴다. 결과 shape `(3000,)`, 이미지마다 평균 밝기 하나다. |
+| 128 | `"image_std": gray_images.std(axis=image_axes),     # 명암 대비` | 같은 방식의 표준편차. 밝기가 평균에서 얼마나 퍼져 있는지, 즉 명암 대비다. NumPy `std`는 기본적으로 n으로 나누는 모집단 표준편차다. |
+| 132 | `horizontal_diff = np.abs(np.diff(gray_images, axis=2))` | `np.diff(axis=2)`는 가로 방향으로 옆 픽셀과의 차이를 구한다. 가로가 64 → 63칸으로 하나 줄어 `(3000, 96, 63)`이 된다. `np.abs`로 크기만 남긴다. |
+| 133 | `vertical_diff = np.abs(np.diff(gray_images, axis=1))` | 세로 방향(axis=1)으로 아래 픽셀과의 차이. `(3000, 95, 64)`. |
+| 134 | `features["image_edge"] = (horizontal_diff.mean(axis=image_axes)` | 두 차이 배열의 이미지별 평균을 구해 더한다. 모양은 달라도 `axis=(1, 2)` 평균 결과는 둘 다 `(3000,)`이라 더할 수 있다. |
+| 135 | `+ vertical_diff.mean(axis=image_axes)) / 2` | (위 줄에 이어짐) 2로 나눠 가로·세로 평균을 낸다. 윤곽이 많은(무늬·주름이 많은) 사진일수록 값이 크다. |
+| 138 | `bin_pairs = zip(HISTOGRAM_EDGES[:-1], HISTOGRAM_EDGES[1:])` | `zip`으로 경계 목록을 한 칸 어긋나게 짝지어 (0,64), (64,128), (128,192), (192,256) 구간 쌍을 만든다. |
+| 139 | `for bin_index, (low, high) in enumerate(bin_pairs, start=1):` | 구간마다 반복한다. `enumerate(..., start=1)`로 구간 번호를 1부터 붙인다. 반복은 4번뿐이고, 각 반복 안의 계산은 3,000장 전체에 대한 배열 연산이다. |
+| 140 | `in_bin = (gray_images >= low) & (gray_images < high)` | 픽셀마다 이 구간에 속하면 True인 불리언 배열 `(3000, 96, 64)`. `&`는 두 조건이 모두 True인 원소만 True로 만든다. |
+| 141 | `features[f"image_hist_{bin_index}"] = in_bin.mean(axis=image_axes)` | True=1, False=0으로 평균을 내면 '구간에 속한 픽셀 비율'이 된다. `image_hist_1`(어두움) ~ `image_hist_4`(밝음) 4개 컬럼이 생긴다. |
+| 142 | `return features` | 피처 사전을 반환한다. 값은 모두 길이 3,000인 1차원 배열이다. |
 
-**확인 질문 (C1)** — 112줄에서 `astype(np.float64)` 없이 uint8 배열에 바로 `@ GRAY_WEIGHTS`를 하면 결과 자료형은 무엇이 되고, 왜 실수로 먼저 바꾸는 편이 안전한가?
+**확인 질문 (C1)** — 116줄에서 `astype(np.float64)` 없이 uint8 배열에 바로 `@ GRAY_WEIGHTS`를 하면 결과 자료형은 무엇이 되고, 왜 실수로 먼저 바꾸는 편이 안전한가?
 
-### 클래스 생성과 데이터 로드 (141~179줄)
+### 클래스 생성과 데이터 로드 (145~183줄)
 
 세 CSV를 읽어 ID 모양을 맞춘 뒤 LEFT JOIN 두 번으로 구매 단위 표 하나를 만든다.
 
 | 원본 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
-| 141 | `class DataAnalyzer:` | 분석 파이프라인 클래스 정의. |
-| 149 | `def __init__(self, data_dir):` | 객체를 만들 때 실행되는 초기화 메서드. 데이터 폴더 경로만 받는다. |
-| 150 | `self.data_dir = Path(data_dir)` | 경로 문자열을 `Path` 객체로 바꿔 저장한다. `/` 연산자로 하위 경로를 이어 붙일 수 있다. |
-| 151 | `self.df = None` | 구매 단위 데이터를 담을 자리. 아직 읽지 않았으므로 `None`. |
-| 152 | `self.rfm = None` | 고객 단위 RFM 결과를 담을 자리. `calculate_rfm()`이 채운다. |
-| 157 | `def load_data(self):` | 세 CSV를 읽어 합치는 메서드 정의. |
-| 163 | `id_types = {"article_id": str, "customer_id": str}` | 상품 ID·고객 ID를 문자열로 읽도록 지정할 사전. 숫자로 읽으면 `0108775015`의 앞자리 0이 사라진다. |
-| 164 | `transactions = pd.read_csv(self.data_dir / TRANSACTIONS_FILE,` | 구매 CSV를 읽는다. 경로는 `Path / 파일이름`으로 만든다. |
-| 165 | `dtype=id_types, parse_dates=["t_dat"])` | (인자 이어짐) `parse_dates`로 `t_dat` 문자열을 날짜형으로 바꿔 읽는다. 그래야 날짜끼리 빼기(Recency)와 주 단위 묶기가 된다. |
-| 166 | `articles = pd.read_csv(self.data_dir / ARTICLES_FILE,` | 상품 CSV를 읽는다. |
-| 167 | `dtype=id_types)` | (인자 이어짐) 같은 ID 자료형 지정. |
-| 168 | `customers = pd.read_csv(self.data_dir / CUSTOMERS_FILE,` | 고객 CSV를 읽는다. |
-| 169 | `dtype=id_types)` | (인자 이어짐) 같은 ID 자료형 지정. |
-| 172 | `for table in (transactions, articles):` | 상품 ID가 있는 두 표에 같은 처리를 하기 위해 반복한다. |
-| 173 | `table["article_id"] = (table["article_id"]` | `str.zfill(10)`으로 10자리가 안 되는 ID 앞을 0으로 채운다. 이미 10자리면 그대로다. 두 표의 키 모양을 똑같이 맞춰야 merge가 된다. |
-| 174 | `.str.zfill(ARTICLE_ID_DIGITS))` | (위 줄에 이어지는 메서드 호출) |
-| 176 | `df = transactions.merge(articles, on="article_id", how="left")` | 구매 표에 상품 정보를 `article_id` 기준으로 붙인다. `how="left"`는 구매 행을 모두 남긴다(SQL의 LEFT JOIN). 상품 쪽 컬럼 24개가 추가된다. |
-| 177 | `df = df.merge(customers, on="customer_id", how="left")` | 같은 방식으로 고객 정보를 `customer_id` 기준으로 붙인다. 결과는 147,801행 × 35컬럼이다. |
-| 178 | `self.df = df` | 완성한 표를 객체 상태 `self.df`에 저장한다. |
-| 179 | `return self.df` | 같은 표를 반환해 노트북에서 바로 `head()` 등을 볼 수 있게 한다. |
+| 145 | `class DataAnalyzer:` | 분석 파이프라인 클래스 정의. |
+| 153 | `def __init__(self, data_dir):` | 객체를 만들 때 실행되는 초기화 메서드. 데이터 폴더 경로만 받는다. |
+| 154 | `self.data_dir = Path(data_dir)` | 경로 문자열을 `Path` 객체로 바꿔 저장한다. `/` 연산자로 하위 경로를 이어 붙일 수 있다. |
+| 155 | `self.df = None` | 구매 단위 데이터를 담을 자리. 아직 읽지 않았으므로 `None`. |
+| 156 | `self.rfm = None` | 고객 단위 RFM 결과를 담을 자리. `calculate_rfm()`이 채운다. |
+| 161 | `def load_data(self):` | 세 CSV를 읽어 합치는 메서드 정의. |
+| 167 | `id_types = {"article_id": str, "customer_id": str}` | 상품 ID·고객 ID를 문자열로 읽도록 지정할 사전. 숫자로 읽으면 `0108775015`의 앞자리 0이 사라진다. |
+| 168 | `transactions = pd.read_csv(self.data_dir / TRANSACTIONS_FILE,` | 구매 CSV를 읽는다. 경로는 `Path / 파일이름`으로 만든다. |
+| 169 | `dtype=id_types, parse_dates=["t_dat"])` | (인자 이어짐) `parse_dates`로 `t_dat` 문자열을 날짜형으로 바꿔 읽는다. 그래야 날짜끼리 빼기(Recency)와 주 단위 묶기가 된다. |
+| 170 | `articles = pd.read_csv(self.data_dir / ARTICLES_FILE,` | 상품 CSV를 읽는다. |
+| 171 | `dtype=id_types)` | (인자 이어짐) 같은 ID 자료형 지정. |
+| 172 | `customers = pd.read_csv(self.data_dir / CUSTOMERS_FILE,` | 고객 CSV를 읽는다. |
+| 173 | `dtype=id_types)` | (인자 이어짐) 같은 ID 자료형 지정. |
+| 176 | `for table in (transactions, articles):` | 상품 ID가 있는 두 표에 같은 처리를 하기 위해 반복한다. |
+| 177 | `table["article_id"] = (table["article_id"]` | `str.zfill(10)`으로 10자리가 안 되는 ID 앞을 0으로 채운다. 이미 10자리면 그대로다. 두 표의 키 모양을 똑같이 맞춰야 merge가 된다. |
+| 178 | `.str.zfill(ARTICLE_ID_DIGITS))` | (위 줄에 이어지는 메서드 호출) |
+| 180 | `df = transactions.merge(articles, on="article_id", how="left")` | 구매 표에 상품 정보를 `article_id` 기준으로 붙인다. `how="left"`는 구매 행을 모두 남긴다(SQL의 LEFT JOIN). 상품 쪽 컬럼 24개가 추가된다. |
+| 181 | `df = df.merge(customers, on="customer_id", how="left")` | 같은 방식으로 고객 정보를 `customer_id` 기준으로 붙인다. 결과는 147,801행 × 35컬럼이다. |
+| 182 | `self.df = df` | 완성한 표를 객체 상태 `self.df`에 저장한다. |
+| 183 | `return self.df` | 같은 표를 반환해 노트북에서 바로 `head()` 등을 볼 수 있게 한다. |
 
-### 결측치 처리 (184~261줄)
+### 결측치 처리 (188~265줄)
 
 `handle_missing_values`는 전략 이름에 따라 `_group_statistic`이 그룹 통계 Series를 만들고 `fillna`가 결측 칸에만 넣는다. 그룹 전체가 비어 남은 칸은 `_fill_remaining`이 처리한다.
 
 | 원본 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
-| 184 | `def summarize_missing(self):` | 결측 현황 표를 만드는 메서드 정의. `self.df`를 바꾸지 않는다. |
-| 186 | `missing_count = self.df.isna().sum()` | `isna()`는 칸마다 결측이면 True인 표를 만들고, `sum()`은 True를 1로 세어 컬럼별 결측 개수를 낸다. |
-| 187 | `missing_ratio = missing_count / len(self.df) * 100` | 결측 개수 ÷ 전체 행 수 × 100 = 결측 비율(%). |
-| 188 | `summary = pd.DataFrame({"missing_count": missing_count,` | 두 Series를 컬럼으로 하는 새 표를 만든다. |
-| 189 | `"missing_ratio_pct": missing_ratio.round(2)})` | (이어짐) 비율은 소수 둘째 자리로 반올림한다. |
-| 190 | `return summary[summary["missing_count"] > 0]` | 결측이 1개 이상인 컬럼만 골라 반환한다. 35개 컬럼 중 문제 있는 것만 보기 위해서다. |
-| 192 | `def handle_missing_values(self, strategy="group_median", group_col=None,` | 결측 대치 메서드 정의 시작. 기본 전략은 그룹 중앙값이다. |
-| 193 | `columns=None, fallback_value=None):` | (인자 이어짐) 처리할 컬럼 목록과, 그룹 통계로도 못 채운 칸에 쓸 대체값. |
-| 207 | `if columns is None:` | 처리할 컬럼을 주지 않았는지 확인한다. |
-| 208 | `raise ValueError("처리할 columns 를 지정하세요.")` | 주지 않았으면 무엇이 필요한지 알려 주는 오류를 내고 멈춘다. |
-| 210 | `if strategy == "drop":` | 삭제 전략인지 확인한다. |
-| 211 | `before = len(self.df)` | 삭제 전 행 수를 기억한다. |
-| 212 | `self.df = self.df.dropna(subset=columns).reset_index(drop=True)` | `dropna(subset=...)`로 지정 컬럼에 결측이 있는 행을 지우고 `reset_index(drop=True)`로 행 번호를 0부터 다시 매긴다. 새 표를 `self.df`에 다시 넣는다. |
-| 213 | `return {"dropped_rows": before - len(self.df)}` | 지운 행 수를 사전으로 반환한다(조기 반환). |
-| 215 | `report = {}` | 컬럼별 처리 건수를 담을 빈 사전. |
-| 216 | `for column in columns:` | 처리할 컬럼마다 반복한다. |
-| 217 | `missing_before = int(self.df[column].isna().sum())` | 채우기 전 결측 개수를 기억한다. NumPy 정수를 `int()`로 일반 정수로 바꾼다. |
-| 218 | `if strategy == "constant":` | 상수 전략인지 확인한다. |
-| 219 | `self.df[column] = self.df[column].fillna(fallback_value)` | 결측 칸을 `fallback_value` 하나로 채운다. 이 노트북에서는 FN·Active를 0으로 채울 때 쓴다. |
-| 220 | `else:` | 그룹 전략이면 아래를 실행한다. |
-| 221 | `group_values = self._group_statistic(strategy, group_col,` | 행마다 '자기 그룹의 통계값'이 든 Series를 받는다. |
-| 222 | `column)` | (인자 이어짐) |
-| 223 | `self.df[column] = self.df[column].fillna(group_values)` | `fillna(Series)`는 행 번호가 같은 위치끼리 맞춰 결측 칸만 채운다. 값이 있는 칸은 그대로다. |
-| 224 | `self._fill_remaining(column, fallback_value)` | 그룹 전체가 결측이라 남은 칸을 처리한다. |
-| 225 | `missing_after = int(self.df[column].isna().sum())` | 채운 뒤 결측 개수를 센다. |
-| 226 | `report[column] = missing_before - missing_after` | 채운 건수 = 전 − 후. |
-| 227 | `return report` | 컬럼별 처리 건수 사전을 반환한다. |
-| 229 | `def _group_statistic(self, strategy, group_col, column):` | 전략 이름에 맞는 그룹 통계를 만드는 내부 메서드. 이름 앞 `_`는 '클래스 안에서만 쓰는 도우미'라는 관례 표시다. |
-| 235 | `if group_col is None:` | 그룹 기준 컬럼을 주지 않았는지 확인한다. |
-| 236 | `raise ValueError("그룹 전략에는 group_col 이 필요합니다.")` | 없으면 오류를 낸다. 그룹 없이 그룹 통계를 낼 수 없기 때문이다. |
-| 237 | `grouped = self.df.groupby(group_col)[column]` | 그룹 기준으로 묶은 뒤 대상 컬럼만 고른 GroupBy 객체를 만든다. 결측인 그룹 키는 그룹에서 빠진다. |
-| 238 | `if strategy == "group_mean":` | 평균 전략인지 확인한다. |
-| 239 | `return grouped.transform("mean")` | `transform("mean")`은 그룹 평균을 원래 행 개수만큼 펼쳐 반환한다. `agg`는 그룹 수만큼으로 줄어들어 `fillna`에 바로 쓸 수 없다. |
-| 240 | `if strategy == "group_median":` | 중앙값 전략인지 확인한다. |
-| 241 | `return grouped.transform("median")` | 그룹 중앙값을 행마다 펼쳐 반환한다. |
-| 242 | `if strategy == "group_mode":` | 최빈값 전략인지 확인한다. |
-| 243 | `return grouped.transform(self._first_mode)` | Pandas `transform`에는 '최빈값' 이름의 집계가 없어서 직접 만든 함수 `_first_mode`를 그룹마다 적용한다. |
-| 244 | `raise ValueError(f"지원하지 않는 strategy: {strategy}")` | 세 전략이 아니면 오류를 낸다. |
-| 246 | `@staticmethod` | 정적 메서드 데코레이터. 아래 메서드는 `self`가 필요 없다. |
-| 247 | `def _first_mode(values):` | 그룹 하나의 최빈값을 구하는 함수 정의. |
-| 249 | `modes = values.mode()` | `mode()`는 가장 많이 나온 값들을 Series로 반환한다. 동률이면 여러 개이고, 결측은 세지 않는다. |
-| 250 | `if modes.empty:` | 모든 값이 결측이라 최빈값이 없는지 확인한다. |
-| 251 | `return np.nan` | 없으면 NaN을 반환해 결측으로 남긴다. 나중에 `_fill_remaining`이 처리한다. |
-| 252 | `return modes.iloc[0]` | 동률이면 정렬상 첫 번째 값을 고른다. |
-| 254 | `def _fill_remaining(self, column, fallback_value):` | 그룹 통계로 못 채운 칸을 처리하는 내부 메서드 정의. |
-| 256 | `if fallback_value is not None:` | 대체값을 줬는지 확인한다. |
-| 257 | `self.df[column] = self.df[column].fillna(fallback_value)` | 줬으면 남은 결측을 그 값으로 채운다(예: `UNKNOWN`). |
-| 258 | `return` | 대체값을 썼으면 끝낸다. |
-| 259 | `if pd.api.types.is_numeric_dtype(self.df[column]):` | 대체값이 없을 때, 컬럼이 숫자형인지 확인한다. |
-| 260 | `overall_median = self.df[column].median()` | 숫자형이면 컬럼 전체 중앙값을 구한다. |
-| 261 | `self.df[column] = self.df[column].fillna(overall_median)` | 그 값으로 남은 결측을 채운다. 문자형은 알맞은 값을 추측할 수 없어 그대로 둔다. |
+| 188 | `def summarize_missing(self):` | 결측 현황 표를 만드는 메서드 정의. `self.df`를 바꾸지 않는다. |
+| 190 | `missing_count = self.df.isna().sum()` | `isna()`는 칸마다 결측이면 True인 표를 만들고, `sum()`은 True를 1로 세어 컬럼별 결측 개수를 낸다. |
+| 191 | `missing_ratio = missing_count / len(self.df) * 100` | 결측 개수 ÷ 전체 행 수 × 100 = 결측 비율(%). |
+| 192 | `summary = pd.DataFrame({"missing_count": missing_count,` | 두 Series를 컬럼으로 하는 새 표를 만든다. |
+| 193 | `"missing_ratio_pct": missing_ratio.round(2)})` | (이어짐) 비율은 소수 둘째 자리로 반올림한다. |
+| 194 | `return summary[summary["missing_count"] > 0]` | 결측이 1개 이상인 컬럼만 골라 반환한다. 35개 컬럼 중 문제 있는 것만 보기 위해서다. |
+| 196 | `def handle_missing_values(self, strategy="group_median", group_col=None,` | 결측 대치 메서드 정의 시작. 기본 전략은 그룹 중앙값이다. |
+| 197 | `columns=None, fallback_value=None):` | (인자 이어짐) 처리할 컬럼 목록과, 그룹 통계로도 못 채운 칸에 쓸 대체값. |
+| 211 | `if columns is None:` | 처리할 컬럼을 주지 않았는지 확인한다. |
+| 212 | `raise ValueError("처리할 columns 를 지정하세요.")` | 주지 않았으면 무엇이 필요한지 알려 주는 오류를 내고 멈춘다. |
+| 214 | `if strategy == "drop":` | 삭제 전략인지 확인한다. |
+| 215 | `before = len(self.df)` | 삭제 전 행 수를 기억한다. |
+| 216 | `self.df = self.df.dropna(subset=columns).reset_index(drop=True)` | `dropna(subset=...)`로 지정 컬럼에 결측이 있는 행을 지우고 `reset_index(drop=True)`로 행 번호를 0부터 다시 매긴다. 새 표를 `self.df`에 다시 넣는다. |
+| 217 | `return {"dropped_rows": before - len(self.df)}` | 지운 행 수를 사전으로 반환한다(조기 반환). |
+| 219 | `report = {}` | 컬럼별 처리 건수를 담을 빈 사전. |
+| 220 | `for column in columns:` | 처리할 컬럼마다 반복한다. |
+| 221 | `missing_before = int(self.df[column].isna().sum())` | 채우기 전 결측 개수를 기억한다. NumPy 정수를 `int()`로 일반 정수로 바꾼다. |
+| 222 | `if strategy == "constant":` | 상수 전략인지 확인한다. |
+| 223 | `self.df[column] = self.df[column].fillna(fallback_value)` | 결측 칸을 `fallback_value` 하나로 채운다. 이 노트북에서는 FN·Active를 0으로 채울 때 쓴다. |
+| 224 | `else:` | 그룹 전략이면 아래를 실행한다. |
+| 225 | `group_values = self._group_statistic(strategy, group_col,` | 행마다 '자기 그룹의 통계값'이 든 Series를 받는다. |
+| 226 | `column)` | (인자 이어짐) |
+| 227 | `self.df[column] = self.df[column].fillna(group_values)` | `fillna(Series)`는 행 번호가 같은 위치끼리 맞춰 결측 칸만 채운다. 값이 있는 칸은 그대로다. |
+| 228 | `self._fill_remaining(column, fallback_value)` | 그룹 전체가 결측이라 남은 칸을 처리한다. |
+| 229 | `missing_after = int(self.df[column].isna().sum())` | 채운 뒤 결측 개수를 센다. |
+| 230 | `report[column] = missing_before - missing_after` | 채운 건수 = 전 − 후. |
+| 231 | `return report` | 컬럼별 처리 건수 사전을 반환한다. |
+| 233 | `def _group_statistic(self, strategy, group_col, column):` | 전략 이름에 맞는 그룹 통계를 만드는 내부 메서드. 이름 앞 `_`는 '클래스 안에서만 쓰는 도우미'라는 관례 표시다. |
+| 239 | `if group_col is None:` | 그룹 기준 컬럼을 주지 않았는지 확인한다. |
+| 240 | `raise ValueError("그룹 전략에는 group_col 이 필요합니다.")` | 없으면 오류를 낸다. 그룹 없이 그룹 통계를 낼 수 없기 때문이다. |
+| 241 | `grouped = self.df.groupby(group_col)[column]` | 그룹 기준으로 묶은 뒤 대상 컬럼만 고른 GroupBy 객체를 만든다. 결측인 그룹 키는 그룹에서 빠진다. |
+| 242 | `if strategy == "group_mean":` | 평균 전략인지 확인한다. |
+| 243 | `return grouped.transform("mean")` | `transform("mean")`은 그룹 평균을 원래 행 개수만큼 펼쳐 반환한다. `agg`는 그룹 수만큼으로 줄어들어 `fillna`에 바로 쓸 수 없다. |
+| 244 | `if strategy == "group_median":` | 중앙값 전략인지 확인한다. |
+| 245 | `return grouped.transform("median")` | 그룹 중앙값을 행마다 펼쳐 반환한다. |
+| 246 | `if strategy == "group_mode":` | 최빈값 전략인지 확인한다. |
+| 247 | `return grouped.transform(self._first_mode)` | Pandas `transform`에는 '최빈값' 이름의 집계가 없어서 직접 만든 함수 `_first_mode`를 그룹마다 적용한다. |
+| 248 | `raise ValueError(f"지원하지 않는 strategy: {strategy}")` | 세 전략이 아니면 오류를 낸다. |
+| 250 | `@staticmethod` | 정적 메서드 데코레이터. 아래 메서드는 `self`가 필요 없다. |
+| 251 | `def _first_mode(values):` | 그룹 하나의 최빈값을 구하는 함수 정의. |
+| 253 | `modes = values.mode()` | `mode()`는 가장 많이 나온 값들을 Series로 반환한다. 동률이면 여러 개이고, 결측은 세지 않는다. |
+| 254 | `if modes.empty:` | 모든 값이 결측이라 최빈값이 없는지 확인한다. |
+| 255 | `return np.nan` | 없으면 NaN을 반환해 결측으로 남긴다. 나중에 `_fill_remaining`이 처리한다. |
+| 256 | `return modes.iloc[0]` | 동률이면 정렬상 첫 번째 값을 고른다. |
+| 258 | `def _fill_remaining(self, column, fallback_value):` | 그룹 통계로 못 채운 칸을 처리하는 내부 메서드 정의. |
+| 260 | `if fallback_value is not None:` | 대체값을 줬는지 확인한다. |
+| 261 | `self.df[column] = self.df[column].fillna(fallback_value)` | 줬으면 남은 결측을 그 값으로 채운다(예: `UNKNOWN`). |
+| 262 | `return` | 대체값을 썼으면 끝낸다. |
+| 263 | `if pd.api.types.is_numeric_dtype(self.df[column]):` | 대체값이 없을 때, 컬럼이 숫자형인지 확인한다. |
+| 264 | `overall_median = self.df[column].median()` | 숫자형이면 컬럼 전체 중앙값을 구한다. |
+| 265 | `self.df[column] = self.df[column].fillna(overall_median)` | 그 값으로 남은 결측을 채운다. 문자형은 알맞은 값을 추측할 수 없어 그대로 둔다. |
 
-**확인 질문 (C2)** — 239줄의 `transform("mean")`을 `grouped.mean()`으로 바꾸면 223줄 `fillna`가 의도대로 동작하지 않는 이유는?
+**확인 질문 (C2)** — 243줄의 `transform("mean")`을 `grouped.mean()`으로 바꾸면 227줄 `fillna`가 의도대로 동작하지 않는 이유는?
 
-### 텍스트·이미지 피처 (266~292줄)
+### 텍스트·이미지 피처 (270~296줄)
 
 이미지 피처는 '상품 단위로 한 번 계산 → 구매 행에 merge' 순서다. 구매 14만 행마다 사진을 계산하지 않고 상품 3,000개만 계산한다.
 
 | 원본 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
-| 266 | `def add_text_features(self, name_col="prod_name",` | 텍스트 피처 메서드 정의 시작. 상품명 컬럼 기본값은 `prod_name`. |
-| 267 | `desc_col="detail_desc"):` | (인자 이어짐) 상세 설명 컬럼 기본값은 `detail_desc`. |
-| 269 | `names = self.df[name_col].fillna("").str.strip()` | 결측을 빈 문자열로 바꾸고 앞뒤 공백을 지운 상품명 사본. |
-| 270 | `descriptions = self.df[desc_col].fillna("").str.strip()` | 같은 처리를 한 상세 설명 사본. |
-| 271 | `self.df["name_word_count"] = names.str.split().str.len()` | `str.split()`은 공백 기준 단어 리스트를 만들고, 그다음 `str.len()`은 리스트 길이, 즉 단어 수를 센다. 'Pascal Top' → 2. |
-| 272 | `self.df["desc_length"] = descriptions.str.len()` | 문자열에 바로 `str.len()`을 쓰면 글자 수다. |
-| 274 | `def add_image_features(self, images, article_ids,` | 이미지 피처를 붙이는 메서드 정의 시작. |
-| 275 | `article_col="article_id"):` | (인자 이어짐) 상품 ID 컬럼 이름. |
-| 285 | `if len(images) != len(article_ids):` | 이미지 수와 ID 수가 다른지 확인한다. 다르면 어떤 사진이 어떤 상품인지 어긋난다. |
-| 286 | `raise ValueError("이미지 수와 상품 ID 수가 다릅니다.")` | 어긋나면 오류를 내고 멈춘다. |
-| 287 | `gray_images = to_grayscale(images)` | `(N, 96, 64, 3)` → `(N, 96, 64)` 흑백 변환. |
-| 288 | `features = calculate_image_features(gray_images)` | 이미지별 피처 사전을 계산한다. |
-| 289 | `image_features = pd.DataFrame({article_col: list(article_ids),` | 첫 컬럼에 상품 ID, 이어서 피처들을 넣은 표를 만든다. |
-| 290 | `**features})` | (이어짐) `**features`는 사전의 키·값을 그대로 풀어 넣는 문법이다. 피처 7개 컬럼이 생긴다. |
-| 291 | `self.df = self.df.merge(image_features, on=article_col, how="left")` | 상품 ID를 키로 구매 표에 피처를 붙인다. 같은 상품이 여러 번 팔렸으면 같은 피처가 그 행마다 복사된다. `merge`는 새 표를 만들므로 `self.df`에 다시 넣는다. |
-| 292 | `return image_features` | 상품별 피처 표(3,000행)를 반환한다. |
+| 270 | `def add_text_features(self, name_col="prod_name",` | 텍스트 피처 메서드 정의 시작. 상품명 컬럼 기본값은 `prod_name`. |
+| 271 | `desc_col="detail_desc"):` | (인자 이어짐) 상세 설명 컬럼 기본값은 `detail_desc`. |
+| 273 | `names = self.df[name_col].fillna("").str.strip()` | 결측을 빈 문자열로 바꾸고 앞뒤 공백을 지운 상품명 사본. |
+| 274 | `descriptions = self.df[desc_col].fillna("").str.strip()` | 같은 처리를 한 상세 설명 사본. |
+| 275 | `self.df["name_word_count"] = names.str.split().str.len()` | `str.split()`은 공백 기준 단어 리스트를 만들고, 그다음 `str.len()`은 리스트 길이, 즉 단어 수를 센다. 'Pascal Top' → 2. |
+| 276 | `self.df["desc_length"] = descriptions.str.len()` | 문자열에 바로 `str.len()`을 쓰면 글자 수다. |
+| 278 | `def add_image_features(self, images, article_ids,` | 이미지 피처를 붙이는 메서드 정의 시작. |
+| 279 | `article_col="article_id"):` | (인자 이어짐) 상품 ID 컬럼 이름. |
+| 289 | `if len(images) != len(article_ids):` | 이미지 수와 ID 수가 다른지 확인한다. 다르면 어떤 사진이 어떤 상품인지 어긋난다. |
+| 290 | `raise ValueError("이미지 수와 상품 ID 수가 다릅니다.")` | 어긋나면 오류를 내고 멈춘다. |
+| 291 | `gray_images = to_grayscale(images)` | `(N, 96, 64, 3)` → `(N, 96, 64)` 흑백 변환. |
+| 292 | `features = calculate_image_features(gray_images)` | 이미지별 피처 사전을 계산한다. |
+| 293 | `image_features = pd.DataFrame({article_col: list(article_ids),` | 첫 컬럼에 상품 ID, 이어서 피처들을 넣은 표를 만든다. |
+| 294 | `**features})` | (이어짐) `**features`는 사전의 키·값을 그대로 풀어 넣는 문법이다. 피처 7개 컬럼이 생긴다. |
+| 295 | `self.df = self.df.merge(image_features, on=article_col, how="left")` | 상품 ID를 키로 구매 표에 피처를 붙인다. 같은 상품이 여러 번 팔렸으면 같은 피처가 그 행마다 복사된다. `merge`는 새 표를 만들므로 `self.df`에 다시 넣는다. |
+| 296 | `return image_features` | 상품별 피처 표(3,000행)를 반환한다. |
 
-**확인 질문 (C3)** — 291줄 merge 뒤 `self.df`의 행 수는 늘어나는가, 그대로인가? 상품 ID가 이미지 표에 한 번씩만 있다는 점에서 설명해 보자.
+**확인 질문 (C3)** — 295줄 merge 뒤 `self.df`의 행 수는 늘어나는가, 그대로인가? 상품 ID가 이미지 표에 한 번씩만 있다는 점에서 설명해 보자.
 
-### 이상치·통계·상품/주별 요약 (297~385줄)
+### 이상치·통계·상품/주별 요약 (301~389줄)
 
 `detect_outliers`와 `clip_outliers`는 `self.df`를 바꾸지 않는다. `data` 인자로 상품 단위 표 같은 다른 표에도 같은 로직을 쓴다.
 
 | 원본 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
-| 297 | `def detect_outliers(self, column, threshold=DEFAULT_IQR_MULTIPLIER,` | IQR 이상치를 찾는 메서드 정의 시작. |
-| 298 | `data=None):` | (인자 이어짐) `data`를 주면 다른 표(예: 상품 단위 표)에서 찾는다. |
-| 304 | `if data is None:` | 표를 따로 주지 않았는지 확인한다. |
-| 305 | `data = self.df` | 주지 않았으면 `self.df`를 쓴다. |
-| 306 | `lower, upper = calculate_iqr_bounds(data[column], threshold)` | 모듈 함수로 경계를 계산한다. |
-| 307 | `is_outlier = (data[column] < lower) \| (data[column] > upper)` | 경계 밖이면 True. `|`는 둘 중 하나라도 True면 True다. |
-| 308 | `return data[is_outlier], lower, upper` | 이상치 행만 고른 표와 두 경계를 함께 반환한다. 원본은 바뀌지 않는다. |
-| 310 | `def clip_outliers(self, columns, threshold=DEFAULT_IQR_MULTIPLIER,` | 경계로 자른 사본을 만드는 메서드 정의 시작. |
-| 311 | `data=None):` | (인자 이어짐) |
-| 317 | `if data is None:` | 표를 따로 주지 않았는지 확인한다. |
-| 318 | `data = self.df` | 주지 않았으면 `self.df`를 쓴다. |
-| 319 | `clipped = data.copy()` | `copy()`로 사본을 만든다. 이후 수정이 원본에 영향을 주지 않는다. |
-| 320 | `for column in columns:` | 자를 컬럼마다 반복한다. |
-| 321 | `lower, upper = calculate_iqr_bounds(clipped[column], threshold)` | 컬럼마다 경계를 계산한다. |
-| 322 | `clipped[column] = clipped[column].clip(lower=lower, upper=upper)` | `clip`으로 하한보다 작으면 하한, 상한보다 크면 상한으로 바꾼다. 행 수는 그대로다. |
-| 323 | `return clipped` | 자른 사본을 반환한다. |
-| 328 | `def summarize_numeric(self, columns, data=None):` | 기술 통계 표를 만드는 메서드 정의. |
-| 330 | `if data is None:` | 표를 따로 주지 않았는지 확인한다. |
-| 331 | `data = self.df` | 주지 않았으면 `self.df`를 쓴다. 이 구조 덕분에 원본·사본·상품 단위 표를 같은 메서드로 요약한다. |
-| 332 | `target = data[columns]` | 필요한 컬럼만 고른다. |
-| 333 | `return pd.DataFrame({` | 통계별 Series를 컬럼으로 하는 표를 만든다. |
-| 334 | `"mean": target.mean(),` | 컬럼별 평균. |
-| 335 | `"median": target.median(),` | 컬럼별 중앙값. |
-| 336 | `"std": target.std(),` | 컬럼별 표준편차. Pandas `std`는 n−1로 나누는 표본 표준편차다(NumPy 기본값과 다르다). |
-| 337 | `"q1": target.quantile(0.25),` | 컬럼별 Q1. |
-| 338 | `"q3": target.quantile(0.75),` | 컬럼별 Q3. |
-| 341 | `def calculate_correlations(self, columns, data=None, method="pearson"):` | 상관행렬 메서드 정의. 방식 기본값은 Pearson. |
-| 343 | `if data is None:` | 표를 따로 주지 않았는지 확인한다. |
-| 344 | `data = self.df` | 주지 않았으면 `self.df`를 쓴다. |
-| 345 | `return data[columns].corr(method=method)` | 고른 컬럼끼리 모든 쌍의 상관계수를 계산한 정사각 행렬을 반환한다. `method="spearman"`이면 순위 상관이다. |
-| 347 | `def summarize_articles(self, article_col="article_id",` | 상품 단위 요약 메서드 정의 시작. |
-| 348 | `customer_col="customer_id", price_col="price"):` | (인자 이어짐) 고객·가격 컬럼 이름. |
-| 355 | `sales = self.df.groupby(article_col).agg(` | 상품별로 묶어 여러 집계를 한 번에 한다. |
-| 356 | `units_sold=(article_col, "size"),` | `units_sold` = 그룹 크기(구매 행 수) = 판매 수량. |
-| 357 | `buyers=(customer_col, "nunique"),` | `buyers` = 서로 다른 고객 수. |
-| 358 | `avg_price=(price_col, "mean"),` | `avg_price` = 평균 가격. |
-| 360 | `feature_cols = [col for col in self.df.columns` | `self.df` 컬럼 중 이름이 `image_`, `name_`, `desc_`로 시작하는 것(만든 피처)만 고른다. |
-| 361 | `if col.startswith(("image_", "name_", "desc_"))]` | (이어짐) `startswith`에 튜플을 주면 셋 중 하나로 시작하면 True다. |
-| 362 | `descriptive_cols = ["prod_name", "product_group_name",` | 결과 표에 함께 보여 줄 상품 설명 컬럼 목록. |
-| 363 | `"perceived_colour_value_name",` | (목록 이어짐) |
-| 364 | `"index_group_name"]` | (목록 끝) |
-| 365 | `article_info = (self.df[[article_col] + descriptive_cols` | 상품 ID·설명·피처 컬럼만 고르는 식 시작. |
-| 366 | `+ feature_cols]` | (컬럼 목록 이어짐) |
-| 367 | `.drop_duplicates(subset=article_col)` | 같은 상품이 여러 행에 반복되므로 상품마다 첫 행만 남긴다. 피처는 상품마다 같아서 어느 행이든 결과가 같다. |
-| 368 | `.set_index(article_col))` | 상품 ID를 행 이름(인덱스)으로 바꾼다. 아래 `join`이 인덱스로 맞추기 때문이다. |
-| 369 | `return sales.join(article_info).reset_index()` | 판매 집계와 상품 정보를 상품 ID로 붙이고, 인덱스를 다시 컬럼으로 돌려 3,000행 표를 반환한다. |
-| 371 | `def calculate_weekly_sales(self, date_col="t_dat", price_col="price"):` | 주별 판매 집계 메서드 정의. |
-| 377 | `week_start = self.df[date_col].dt.to_period("W-SUN").dt.start_time` | `to_period("W-SUN")`은 날짜를 '일요일에 끝나는 주'로 바꾸고, `start_time`은 그 주의 시작일(월요일)을 준다. 2020-06-23(화) → 2020-06-22(월). |
-| 378 | `weekly = self.df.groupby(week_start).agg(` | 그 주 시작일로 묶어 여러 집계를 한다. |
-| 379 | `units_sold=(price_col, "size"),` | 주별 판매 수량(행 수). |
-| 380 | `revenue=(price_col, "sum"),` | 주별 가격 합계(매출). |
-| 381 | `customers=("customer_id", "nunique"),` | 주별 구매 고객 수. |
-| 382 | `day_count=(date_col, "nunique"),` | 그 주에 실제로 포함된 날짜 수. 첫 주는 6일, 마지막 주는 2일이다. |
-| 384 | `weekly.index.name = "week_start"` | 인덱스 이름을 `week_start`로 정한다. |
-| 385 | `return weekly` | 주별 표를 반환한다. |
+| 301 | `def detect_outliers(self, column, threshold=DEFAULT_IQR_MULTIPLIER,` | IQR 이상치를 찾는 메서드 정의 시작. |
+| 302 | `data=None):` | (인자 이어짐) `data`를 주면 다른 표(예: 상품 단위 표)에서 찾는다. |
+| 308 | `if data is None:` | 표를 따로 주지 않았는지 확인한다. |
+| 309 | `data = self.df` | 주지 않았으면 `self.df`를 쓴다. |
+| 310 | `lower, upper = calculate_iqr_bounds(data[column], threshold)` | 모듈 함수로 경계를 계산한다. |
+| 311 | `is_outlier = (data[column] < lower) \| (data[column] > upper)` | 경계 밖이면 True. `|`는 둘 중 하나라도 True면 True다. |
+| 312 | `return data[is_outlier], lower, upper` | 이상치 행만 고른 표와 두 경계를 함께 반환한다. 원본은 바뀌지 않는다. |
+| 314 | `def clip_outliers(self, columns, threshold=DEFAULT_IQR_MULTIPLIER,` | 경계로 자른 사본을 만드는 메서드 정의 시작. |
+| 315 | `data=None):` | (인자 이어짐) |
+| 321 | `if data is None:` | 표를 따로 주지 않았는지 확인한다. |
+| 322 | `data = self.df` | 주지 않았으면 `self.df`를 쓴다. |
+| 323 | `clipped = data.copy()` | `copy()`로 사본을 만든다. 이후 수정이 원본에 영향을 주지 않는다. |
+| 324 | `for column in columns:` | 자를 컬럼마다 반복한다. |
+| 325 | `lower, upper = calculate_iqr_bounds(clipped[column], threshold)` | 컬럼마다 경계를 계산한다. |
+| 326 | `clipped[column] = clipped[column].clip(lower=lower, upper=upper)` | `clip`으로 하한보다 작으면 하한, 상한보다 크면 상한으로 바꾼다. 행 수는 그대로다. |
+| 327 | `return clipped` | 자른 사본을 반환한다. |
+| 332 | `def summarize_numeric(self, columns, data=None):` | 기술 통계 표를 만드는 메서드 정의. |
+| 334 | `if data is None:` | 표를 따로 주지 않았는지 확인한다. |
+| 335 | `data = self.df` | 주지 않았으면 `self.df`를 쓴다. 이 구조 덕분에 원본·사본·상품 단위 표를 같은 메서드로 요약한다. |
+| 336 | `target = data[columns]` | 필요한 컬럼만 고른다. |
+| 337 | `return pd.DataFrame({` | 통계별 Series를 컬럼으로 하는 표를 만든다. |
+| 338 | `"mean": target.mean(),` | 컬럼별 평균. |
+| 339 | `"median": target.median(),` | 컬럼별 중앙값. |
+| 340 | `"std": target.std(),` | 컬럼별 표준편차. Pandas `std`는 n−1로 나누는 표본 표준편차다(NumPy 기본값과 다르다). |
+| 341 | `"q1": target.quantile(0.25),` | 컬럼별 Q1. |
+| 342 | `"q3": target.quantile(0.75),` | 컬럼별 Q3. |
+| 345 | `def calculate_correlations(self, columns, data=None, method="pearson"):` | 상관행렬 메서드 정의. 방식 기본값은 Pearson. |
+| 347 | `if data is None:` | 표를 따로 주지 않았는지 확인한다. |
+| 348 | `data = self.df` | 주지 않았으면 `self.df`를 쓴다. |
+| 349 | `return data[columns].corr(method=method)` | 고른 컬럼끼리 모든 쌍의 상관계수를 계산한 정사각 행렬을 반환한다. `method="spearman"`이면 순위 상관이다. |
+| 351 | `def summarize_articles(self, article_col="article_id",` | 상품 단위 요약 메서드 정의 시작. |
+| 352 | `customer_col="customer_id", price_col="price"):` | (인자 이어짐) 고객·가격 컬럼 이름. |
+| 359 | `sales = self.df.groupby(article_col).agg(` | 상품별로 묶어 여러 집계를 한 번에 한다. |
+| 360 | `units_sold=(article_col, "size"),` | `units_sold` = 그룹 크기(구매 행 수) = 판매 수량. |
+| 361 | `buyers=(customer_col, "nunique"),` | `buyers` = 서로 다른 고객 수. |
+| 362 | `avg_price=(price_col, "mean"),` | `avg_price` = 평균 가격. |
+| 364 | `feature_cols = [col for col in self.df.columns` | `self.df` 컬럼 중 이름이 `image_`, `name_`, `desc_`로 시작하는 것(만든 피처)만 고른다. |
+| 365 | `if col.startswith(("image_", "name_", "desc_"))]` | (이어짐) `startswith`에 튜플을 주면 셋 중 하나로 시작하면 True다. |
+| 366 | `descriptive_cols = ["prod_name", "product_group_name",` | 결과 표에 함께 보여 줄 상품 설명 컬럼 목록. |
+| 367 | `"perceived_colour_value_name",` | (목록 이어짐) |
+| 368 | `"index_group_name"]` | (목록 끝) |
+| 369 | `article_info = (self.df[[article_col] + descriptive_cols` | 상품 ID·설명·피처 컬럼만 고르는 식 시작. |
+| 370 | `+ feature_cols]` | (컬럼 목록 이어짐) |
+| 371 | `.drop_duplicates(subset=article_col)` | 같은 상품이 여러 행에 반복되므로 상품마다 첫 행만 남긴다. 피처는 상품마다 같아서 어느 행이든 결과가 같다. |
+| 372 | `.set_index(article_col))` | 상품 ID를 행 이름(인덱스)으로 바꾼다. 아래 `join`이 인덱스로 맞추기 때문이다. |
+| 373 | `return sales.join(article_info).reset_index()` | 판매 집계와 상품 정보를 상품 ID로 붙이고, 인덱스를 다시 컬럼으로 돌려 3,000행 표를 반환한다. |
+| 375 | `def calculate_weekly_sales(self, date_col="t_dat", price_col="price"):` | 주별 판매 집계 메서드 정의. |
+| 381 | `week_start = self.df[date_col].dt.to_period("W-SUN").dt.start_time` | `to_period("W-SUN")`은 날짜를 '일요일에 끝나는 주'로 바꾸고, `start_time`은 그 주의 시작일(월요일)을 준다. 2020-06-23(화) → 2020-06-22(월). |
+| 382 | `weekly = self.df.groupby(week_start).agg(` | 그 주 시작일로 묶어 여러 집계를 한다. |
+| 383 | `units_sold=(price_col, "size"),` | 주별 판매 수량(행 수). |
+| 384 | `revenue=(price_col, "sum"),` | 주별 가격 합계(매출). |
+| 385 | `customers=("customer_id", "nunique"),` | 주별 구매 고객 수. |
+| 386 | `day_count=(date_col, "nunique"),` | 그 주에 실제로 포함된 날짜 수. 첫 주는 6일, 마지막 주는 2일이다. |
+| 388 | `weekly.index.name = "week_start"` | 인덱스 이름을 `week_start`로 정한다. |
+| 389 | `return weekly` | 주별 표를 반환한다. |
 
-### RFM과 세그먼트 (390~492줄)
+### RFM과 세그먼트 (394~496줄)
 
 `calculate_rfm`은 고객 단위로 접은 뒤 점수를 매기고, `segment_customers`는 조건 리스트의 순서가 곧 우선순위다.
 
 | 원본 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
-| 390 | `def calculate_rfm(self, customer_col="customer_id", date_col="t_dat",` | RFM 메서드 정의 시작. |
-| 391 | `amount_col="price", reference_date=None,` | (인자 이어짐) 금액 컬럼과 기준일. |
-| 392 | `n_bins=DEFAULT_SCORE_BINS,` | (인자 이어짐) 점수 구간 수. |
-| 393 | `frequency_edges=DEFAULT_FREQUENCY_EDGES):` | (인자 이어짐) Frequency 점수 경계. |
-| 405 | `if reference_date is None:` | 기준일을 주지 않았는지 확인한다. |
-| 406 | `reference_date = self.df[date_col].max()` | 주지 않았으면 데이터의 최종 구매일(2020-09-22)을 쓴다. |
-| 408 | `rfm = self.df.groupby(customer_col).agg(` | 고객별로 묶어 집계 시작. 결과는 고객 ID가 인덱스인 30,000행 표다. |
-| 409 | `last_purchase=(date_col, "max"),` | 마지막 구매일 = 날짜 최댓값. |
-| 410 | `Frequency=(date_col, "nunique"),` | Frequency = 서로 다른 구매일 수(`nunique`). 같은 날 여러 상품을 사도 1회다. |
-| 411 | `Monetary=(amount_col, "sum"),` | Monetary = 가격 합계. |
-| 413 | `rfm["Recency"] = (reference_date - rfm["last_purchase"]).dt.days` | 기준일 − 마지막 구매일은 기간(Timedelta)이고, `.dt.days`로 일수 정수를 꺼낸다. |
-| 415 | `rfm["R_score"] = self._quantile_score(rfm["Recency"], n_bins,` | Recency 점수. 작을수록 좋으므로 `higher_is_better=False`. |
-| 416 | `higher_is_better=False)` | (인자 이어짐) |
-| 417 | `if frequency_edges is None:` | F 경계를 주지 않았는지 확인한다. |
-| 418 | `rfm["F_score"] = self._quantile_score(rfm["Frequency"], n_bins)` | 주지 않았으면 R·M처럼 순위 5등분으로 점수를 매긴다. |
-| 419 | `else:` | 경계를 줬으면 아래를 실행한다. |
-| 420 | `rfm["F_score"] = self._fixed_bin_score(rfm["Frequency"],` | 방문 횟수 자체로 구간을 나눠 점수를 매긴다. |
-| 421 | `frequency_edges)` | (인자 이어짐) |
-| 422 | `rfm["M_score"] = self._quantile_score(rfm["Monetary"], n_bins)` | Monetary 점수. 클수록 높은 점수. |
-| 423 | `rfm["RFM_score"] = rfm["R_score"] + rfm["F_score"] + rfm["M_score"]` | 세 점수의 합(3~15). 참고용 종합 점수. |
-| 425 | `self.rfm = rfm.drop(columns="last_purchase")` | 중간 계산용 `last_purchase` 컬럼을 빼고 `self.rfm`에 저장한다. |
-| 426 | `return self.rfm` | RFM 표를 반환한다. |
-| 428 | `@staticmethod` | 정적 메서드 데코레이터. |
-| 429 | `def _quantile_score(values, n_bins, higher_is_better=True):` | 분위수 점수 함수 정의. |
-| 435 | `ranks = values.rank(method="first")` | 값이 같아도 먼저 나온 순서대로 서로 다른 순위(1, 2, 3, …)를 준다. 경계 중복 오류를 막는다. |
-| 436 | `labels = list(range(1, n_bins + 1))` | 점수 레이블 `[1, 2, 3, 4, 5]`. |
-| 437 | `if not higher_is_better:` | 작을수록 좋은 지표인지 확인한다. |
-| 438 | `labels = labels[::-1]` | 그렇다면 레이블을 `[5, 4, 3, 2, 1]`로 뒤집는다. `[::-1]`은 역순 슬라이싱이다. |
-| 439 | `return pd.qcut(ranks, q=n_bins, labels=labels).astype(int)` | `pd.qcut`이 순위를 같은 인원 5구간으로 나눠 레이블을 붙이고, 범주형 결과를 `astype(int)`로 정수로 바꿔 반환한다. |
-| 441 | `@staticmethod` | 정적 메서드 데코레이터. |
-| 442 | `def _fixed_bin_score(values, edges):` | 고정 경계 점수 함수 정의. |
-| 448 | `labels = list(range(1, len(edges)))` | 점수 레이블. 경계가 6개면 구간은 5개라 `[1, 2, 3, 4, 5]`다. |
-| 449 | `return pd.cut(values, bins=edges, labels=labels).astype(int)` | `pd.cut`이 값을 경계 구간에 넣고 레이블을 붙인다. 3회 → (2,3] → 3점, 4회 → (3,5] → 4점. |
-| 451 | `def segment_customers(self):` | 세그먼트 규칙 메서드 정의. |
-| 461 | `r_score = self.rfm["R_score"]` | R 점수 Series를 짧은 이름으로 꺼낸다. |
-| 462 | `f_score = self.rfm["F_score"]` | F 점수. |
-| 463 | `m_score = self.rfm["M_score"]` | M 점수. |
-| 465 | `is_vip = (r_score >= 4) & (f_score >= 4) & (m_score >= 4)` | VIP 조건: 세 점수 모두 4 이상. 비교 결과는 고객마다 True/False인 Series다. |
-| 466 | `is_loyal = (r_score >= 3) & (f_score >= 3)` | Loyal 조건: R과 F가 3 이상. |
-| 467 | `is_new = (r_score >= 4) & (f_score <= 2)` | New 조건: 최근(R 4 이상)인데 방문이 적음(F 2 이하 = 1~2회). |
-| 468 | `is_at_risk = (r_score <= 2) & (f_score >= 3)` | At Risk 조건: 오래됐는데(R 2 이하) 방문이 많았음(F 3 이상 = 3회 이상). |
-| 469 | `is_churned = (r_score <= 2) & (f_score <= 2)` | Churned 조건: 오래됐고 방문도 적음. |
-| 471 | `conditions = [is_vip, is_loyal, is_new, is_at_risk, is_churned]` | 조건을 우선순위 순서대로 리스트에 담는다. 좁은 조건(VIP)이 앞에 있어야 한다. |
-| 472 | `segment_names = ["VIP", "Loyal", "New", "At Risk", "Churned"]` | 조건과 같은 순서의 이름 리스트. |
-| 473 | `self.rfm["Segment"] = np.select(conditions, segment_names,` | `np.select`는 고객마다 조건 리스트를 앞에서부터 확인해 처음 True인 조건의 이름을 고른다. |
-| 474 | `default="Regular")` | (이어짐) 어느 조건에도 맞지 않으면 `Regular`. |
-| 475 | `return self.rfm` | 세그먼트가 붙은 RFM 표를 반환한다. |
-| 477 | `def summarize_segments(self):` | 세그먼트 요약 메서드 정의. |
-| 479 | `summary = self.rfm.groupby("Segment").agg(` | 세그먼트별로 묶어 집계 시작. |
-| 480 | `customers=("Recency", "size"),` | 고객 수 = 그룹 크기(`size`). |
-| 481 | `avg_recency_days=("Recency", "mean"),` | 평균 Recency. |
-| 482 | `avg_frequency=("Frequency", "mean"),` | 평균 Frequency. |
-| 483 | `avg_monetary=("Monetary", "mean"),` | 평균 Monetary. |
-| 484 | `total_monetary=("Monetary", "sum"),` | Monetary 합계. |
-| 486 | `summary["customer_share_pct"] = (` | 고객 비율(%) 컬럼 계산 시작. |
-| 487 | `summary["customers"] / summary["customers"].sum() * 100` | 그룹 고객 수 ÷ 전체 고객 수 × 100. |
-| 489 | `summary["revenue_share_pct"] = (` | 매출 비중(%) 컬럼 계산 시작. |
-| 490 | `summary["total_monetary"] / summary["total_monetary"].sum() * 100` | 그룹 매출 ÷ 전체 매출 × 100. |
-| 492 | `return summary.sort_values("total_monetary", ascending=False)` | 매출이 큰 세그먼트부터 정렬해 반환한다. |
+| 394 | `def calculate_rfm(self, customer_col="customer_id", date_col="t_dat",` | RFM 메서드 정의 시작. |
+| 395 | `amount_col="price", reference_date=None,` | (인자 이어짐) 금액 컬럼과 기준일. |
+| 396 | `n_bins=DEFAULT_SCORE_BINS,` | (인자 이어짐) 점수 구간 수. |
+| 397 | `frequency_edges=DEFAULT_FREQUENCY_EDGES):` | (인자 이어짐) Frequency 점수 경계. |
+| 409 | `if reference_date is None:` | 기준일을 주지 않았는지 확인한다. |
+| 410 | `reference_date = self.df[date_col].max()` | 주지 않았으면 데이터의 최종 구매일(2020-09-22)을 쓴다. |
+| 412 | `rfm = self.df.groupby(customer_col).agg(` | 고객별로 묶어 집계 시작. 결과는 고객 ID가 인덱스인 30,000행 표다. |
+| 413 | `last_purchase=(date_col, "max"),` | 마지막 구매일 = 날짜 최댓값. |
+| 414 | `Frequency=(date_col, "nunique"),` | Frequency = 서로 다른 구매일 수(`nunique`). 같은 날 여러 상품을 사도 1회다. |
+| 415 | `Monetary=(amount_col, "sum"),` | Monetary = 가격 합계. |
+| 417 | `rfm["Recency"] = (reference_date - rfm["last_purchase"]).dt.days` | 기준일 − 마지막 구매일은 기간(Timedelta)이고, `.dt.days`로 일수 정수를 꺼낸다. |
+| 419 | `rfm["R_score"] = self._quantile_score(rfm["Recency"], n_bins,` | Recency 점수. 작을수록 좋으므로 `higher_is_better=False`. |
+| 420 | `higher_is_better=False)` | (인자 이어짐) |
+| 421 | `if frequency_edges is None:` | F 경계를 주지 않았는지 확인한다. |
+| 422 | `rfm["F_score"] = self._quantile_score(rfm["Frequency"], n_bins)` | 주지 않았으면 R·M처럼 순위 5등분으로 점수를 매긴다. |
+| 423 | `else:` | 경계를 줬으면 아래를 실행한다. |
+| 424 | `rfm["F_score"] = self._fixed_bin_score(rfm["Frequency"],` | 방문 횟수 자체로 구간을 나눠 점수를 매긴다. |
+| 425 | `frequency_edges)` | (인자 이어짐) |
+| 426 | `rfm["M_score"] = self._quantile_score(rfm["Monetary"], n_bins)` | Monetary 점수. 클수록 높은 점수. |
+| 427 | `rfm["RFM_score"] = rfm["R_score"] + rfm["F_score"] + rfm["M_score"]` | 세 점수의 합(3~15). 참고용 종합 점수. |
+| 429 | `self.rfm = rfm.drop(columns="last_purchase")` | 중간 계산용 `last_purchase` 컬럼을 빼고 `self.rfm`에 저장한다. |
+| 430 | `return self.rfm` | RFM 표를 반환한다. |
+| 432 | `@staticmethod` | 정적 메서드 데코레이터. |
+| 433 | `def _quantile_score(values, n_bins, higher_is_better=True):` | 분위수 점수 함수 정의. |
+| 439 | `ranks = values.rank(method="first")` | 값이 같아도 먼저 나온 순서대로 서로 다른 순위(1, 2, 3, …)를 준다. 경계 중복 오류를 막는다. |
+| 440 | `labels = list(range(1, n_bins + 1))` | 점수 레이블 `[1, 2, 3, 4, 5]`. |
+| 441 | `if not higher_is_better:` | 작을수록 좋은 지표인지 확인한다. |
+| 442 | `labels = labels[::-1]` | 그렇다면 레이블을 `[5, 4, 3, 2, 1]`로 뒤집는다. `[::-1]`은 역순 슬라이싱이다. |
+| 443 | `return pd.qcut(ranks, q=n_bins, labels=labels).astype(int)` | `pd.qcut`이 순위를 같은 인원 5구간으로 나눠 레이블을 붙이고, 범주형 결과를 `astype(int)`로 정수로 바꿔 반환한다. |
+| 445 | `@staticmethod` | 정적 메서드 데코레이터. |
+| 446 | `def _fixed_bin_score(values, edges):` | 고정 경계 점수 함수 정의. |
+| 452 | `labels = list(range(1, len(edges)))` | 점수 레이블. 경계가 6개면 구간은 5개라 `[1, 2, 3, 4, 5]`다. |
+| 453 | `return pd.cut(values, bins=edges, labels=labels).astype(int)` | `pd.cut`이 값을 경계 구간에 넣고 레이블을 붙인다. 3회 → (2,3] → 3점, 4회 → (3,5] → 4점. |
+| 455 | `def segment_customers(self):` | 세그먼트 규칙 메서드 정의. |
+| 465 | `r_score = self.rfm["R_score"]` | R 점수 Series를 짧은 이름으로 꺼낸다. |
+| 466 | `f_score = self.rfm["F_score"]` | F 점수. |
+| 467 | `m_score = self.rfm["M_score"]` | M 점수. |
+| 469 | `is_vip = (r_score >= 4) & (f_score >= 4) & (m_score >= 4)` | VIP 조건: 세 점수 모두 4 이상. 비교 결과는 고객마다 True/False인 Series다. |
+| 470 | `is_loyal = (r_score >= 3) & (f_score >= 3)` | Loyal 조건: R과 F가 3 이상. |
+| 471 | `is_new = (r_score >= 4) & (f_score <= 2)` | New 조건: 최근(R 4 이상)인데 방문이 적음(F 2 이하 = 1~2회). |
+| 472 | `is_at_risk = (r_score <= 2) & (f_score >= 3)` | At Risk 조건: 오래됐는데(R 2 이하) 방문이 많았음(F 3 이상 = 3회 이상). |
+| 473 | `is_churned = (r_score <= 2) & (f_score <= 2)` | Churned 조건: 오래됐고 방문도 적음. |
+| 475 | `conditions = [is_vip, is_loyal, is_new, is_at_risk, is_churned]` | 조건을 우선순위 순서대로 리스트에 담는다. 좁은 조건(VIP)이 앞에 있어야 한다. |
+| 476 | `segment_names = ["VIP", "Loyal", "New", "At Risk", "Churned"]` | 조건과 같은 순서의 이름 리스트. |
+| 477 | `self.rfm["Segment"] = np.select(conditions, segment_names,` | `np.select`는 고객마다 조건 리스트를 앞에서부터 확인해 처음 True인 조건의 이름을 고른다. |
+| 478 | `default="Regular")` | (이어짐) 어느 조건에도 맞지 않으면 `Regular`. |
+| 479 | `return self.rfm` | 세그먼트가 붙은 RFM 표를 반환한다. |
+| 481 | `def summarize_segments(self):` | 세그먼트 요약 메서드 정의. |
+| 483 | `summary = self.rfm.groupby("Segment").agg(` | 세그먼트별로 묶어 집계 시작. |
+| 484 | `customers=("Recency", "size"),` | 고객 수 = 그룹 크기(`size`). |
+| 485 | `avg_recency_days=("Recency", "mean"),` | 평균 Recency. |
+| 486 | `avg_frequency=("Frequency", "mean"),` | 평균 Frequency. |
+| 487 | `avg_monetary=("Monetary", "mean"),` | 평균 Monetary. |
+| 488 | `total_monetary=("Monetary", "sum"),` | Monetary 합계. |
+| 490 | `summary["customer_share_pct"] = (` | 고객 비율(%) 컬럼 계산 시작. |
+| 491 | `summary["customers"] / summary["customers"].sum() * 100` | 그룹 고객 수 ÷ 전체 고객 수 × 100. |
+| 493 | `summary["revenue_share_pct"] = (` | 매출 비중(%) 컬럼 계산 시작. |
+| 494 | `summary["total_monetary"] / summary["total_monetary"].sum() * 100` | 그룹 매출 ÷ 전체 매출 × 100. |
+| 496 | `return summary.sort_values("total_monetary", ascending=False)` | 매출이 큰 세그먼트부터 정렬해 반환한다. |
 
-**확인 질문 (C4)** — 471줄에서 `is_loyal`을 `is_vip`보다 앞에 두면 VIP 고객 수는 몇 명이 될까?
+**확인 질문 (C4)** — 475줄에서 `is_loyal`을 `is_vip`보다 앞에 두면 VIP 고객 수는 몇 명이 될까?
 
 ## 5. 줄별 해설: `scripts/make_hm_sample.py`
 
@@ -622,7 +622,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 
 위치는 `셀 N`(마크다운 셀을 포함한 전체 셀 기준 1부터)과 셀 ID, 셀 내부 원본 줄 번호(1부터)다. 실행 번호 `In [n]`과는 다르다. import 줄과 주석 줄은 제외했다.
 
-#### 셀 2 · `892f2a4b` · A1-1 H&M 고객 분석 리포트: 단골 찾기
+#### 셀 2 · `a331688c` · A1-1 H&M 고객 분석 리포트: 단골 찾기
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -650,7 +650,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 39 | `def save_figure(fig, file_name):` | 그림 저장 도우미 함수 정의. |
 | 41 | `fig.savefig(FIGURE_DIR / file_name, dpi=120, bbox_inches="tight")` | 그림을 PNG로 저장한다. `bbox_inches="tight"`는 여백을 잘라 제목이 잘리지 않게 한다. |
 
-#### 셀 4 · `327c5e1b` · 1. 데이터 로드와 기본 탐색
+#### 셀 4 · `daa8ba05` · 1. 데이터 로드와 기본 탐색
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -658,19 +658,19 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 2 | `raw_df = analyzer.load_data()` | 세 CSV를 읽어 합치고 `self.df`에 저장한다. 반환값을 `raw_df`로도 받는다. |
 | 3 | `raw_df.head()` | 앞 5행을 표시한다. |
 
-#### 셀 5 · `73956254` · 1. 데이터 로드와 기본 탐색
+#### 셀 5 · `8d3e0ee9` · 1. 데이터 로드와 기본 탐색
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
 | 1 | `raw_df.info()` | 컬럼별 자료형·결측 아닌 개수·메모리를 출력한다. |
 
-#### 셀 6 · `d60c6c94` · 1. 데이터 로드와 기본 탐색
+#### 셀 6 · `06752d01` · 1. 데이터 로드와 기본 탐색
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
 | 1 | `raw_df.describe()` | 수치·날짜 컬럼의 개수·평균·최솟값·사분위수·최댓값·표준편차를 표시한다. |
 
-#### 셀 7 · `0aaf52e1` · 1. 데이터 로드와 기본 탐색
+#### 셀 7 · `50b3c8f0` · 1. 데이터 로드와 기본 탐색
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -683,13 +683,13 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 7 | `.round(3).to_dict())` | 소수 셋째 자리로 반올림해 사전으로 바꾼다. |
 | 8 | `print("완전히 같은 행:", int(raw_df.duplicated().sum()))` | `duplicated()`는 앞에 똑같은 행이 있으면 True다. 합계가 완전히 같은 행 수다. |
 
-#### 셀 10 · `7047c0ad` · 2. 결측치 처리
+#### 셀 10 · `390daf72` · 2. 결측치 처리
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
 | 1 | `analyzer.summarize_missing()` | 결측이 있는 컬럼과 개수·비율 표. |
 
-#### 셀 11 · `27f95b74` · 2. 결측치 처리
+#### 셀 11 · `e6e6bdbe` · 2. 결측치 처리
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -715,7 +715,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 25 | `print("회원 상태별 나이 중앙값:",` | 회원 상태별 나이 중앙값 출력 시작. |
 | 26 | `analyzer.df.groupby("club_member_status")["age"].median().to_dict())` | 그룹 중앙값이 서로 다른지 확인해 그룹 대치의 근거로 삼는다. |
 
-#### 셀 12 · `bbee3f26` · 2. 결측치 처리
+#### 셀 12 · `047f6a98` · 2. 결측치 처리
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -732,7 +732,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 13 | `}).assign(std_change_pct=lambda table: (table["after_std"]` | `assign`으로 표준편차 변화율(%) 컬럼을 덧붙인다. `lambda table:`은 방금 만든 표를 받아 계산하는 짧은 함수다. |
 | 14 | `/ table["observed_std"] - 1) * 100)` | (이어짐) 대치 후 ÷ 대치 전 − 1, ×100. 음수면 분산이 줄었다는 뜻이다. |
 
-#### 셀 15 · `43fa7dea` · 3. 피처 엔지니어링: 텍스트·이미지
+#### 셀 15 · `23023051` · 3. 피처 엔지니어링: 텍스트·이미지
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -745,7 +745,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 9 | `print("이미지가 연결된 상품 수:", len(image_features))` | 이미지가 연결된 상품 수(3,000). |
 | 10 | `image_features.head()` | 상품별 피처 표 앞 5행. |
 
-#### 셀 16 · `f2e076a9` · 3. 피처 엔지니어링: 텍스트·이미지
+#### 셀 16 · `8bcf6c81` · 3. 피처 엔지니어링: 텍스트·이미지
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -759,7 +759,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 9 | `image_features["image_mean"].iloc[sample_index].to_numpy()` | axis 연산 결과를 NumPy 배열로 꺼낸다. |
 | 10 | `- np.array(loop_means)))))` | 반복문 결과를 빼서 절댓값의 최댓값을 구한다. 0.0이면 완전히 같다. |
 
-#### 셀 17 · `e39dcd0c` · 3. 피처 엔지니어링: 텍스트·이미지
+#### 셀 17 · `82d85210` · 3. 피처 엔지니어링: 텍스트·이미지
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -772,7 +772,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 8 | `.sort_values("image_mean"))` | 평균 밝기 순으로 정렬한다. |
 | 9 | `colour_check` | 표를 표시한다. |
 
-#### 셀 20 · `74bd7eaa` · 4. IQR 이상치 탐지와 처리
+#### 셀 20 · `d4c4bdbc` · 4. IQR 이상치 탐지와 처리
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -791,7 +791,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 14 | `outlier_table = pd.DataFrame(outlier_rows).set_index("column")` | 사전 리스트를 표로 만들고 컬럼 이름을 행 이름으로 쓴다. |
 | 15 | `outlier_table` | 표를 표시한다. |
 
-#### 셀 21 · `50648d6d` · 4. IQR 이상치 탐지와 처리
+#### 셀 21 · `0e3d64c1` · 4. IQR 이상치 탐지와 처리
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -818,7 +818,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 22 | `save_figure(fig, "01_boxplot_outlier_before_after.png")` | PNG로 저장한다. |
 | 23 | `plt.show()` | 화면에 표시한다. |
 
-#### 셀 22 · `9455bb52` · 4. IQR 이상치 탐지와 처리
+#### 셀 22 · `d644b242` · 4. IQR 이상치 탐지와 처리
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -827,7 +827,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 3 | `"after": analyzer.summarize_numeric(["price", "age"], data=clipped_df),` | 처리 후 요약(`data`로 사본 지정). |
 | 4 | `}, axis=1)` | `axis=1`은 옆으로(컬럼 방향) 붙인다는 뜻이다. |
 
-#### 셀 25 · `6ab87686` · 5. 기술 통계와 분포
+#### 셀 25 · `6da993fa` · 5. 기술 통계와 분포
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -838,7 +838,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 5 | `"desc_length", "image_mean", "image_std", "image_edge"]` | (목록 이어짐) |
 | 6 | `analyzer.summarize_numeric(ARTICLE_NUMERIC, data=articles)` | 상품 단위 통계 표. |
 
-#### 셀 26 · `628e4bb6` · 5. 기술 통계와 분포
+#### 셀 26 · `1dec5c75` · 5. 기술 통계와 분포
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -860,7 +860,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 16 | `save_figure(fig, "02_histograms.png")` | PNG로 저장. |
 | 17 | `plt.show()` | 화면에 표시. |
 
-#### 셀 29 · `849d0700` · 6. 상관 분석
+#### 셀 29 · `7822b638` · 6. 상관 분석
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -878,7 +878,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 13 | `"spearman_clipped": [spearman_clipped.loc[a, b] for a, b in pairs],` | 같은 쌍의 Spearman 값. |
 | 14 | `}).set_index("pair").round(3)` | 쌍 이름을 행 이름으로 쓰고 소수 셋째 자리로 반올림한다. |
 
-#### 셀 30 · `fd31f2a3` · 6. 상관 분석
+#### 셀 30 · `c3131fd9` · 6. 상관 분석
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -890,7 +890,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 6 | `save_figure(fig, "03_heatmap_correlation.png")` | PNG로 저장. |
 | 7 | `plt.show()` | 화면에 표시. |
 
-#### 셀 31 · `a01c7d71` · 6. 상관 분석
+#### 셀 31 · `c77ffdc6` · 6. 상관 분석
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -915,7 +915,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 20 | `mean_units=("units_sold", "mean"),` | 평균 판매 수량. |
 | 21 | `median_units=("units_sold", "median"))` | 판매 수량 중앙값. |
 
-#### 셀 34 · `ffe5c93f` · 7. 범주형·시계열 분석
+#### 셀 34 · `a79b47a9` · 7. 범주형·시계열 분석
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -930,7 +930,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 9 | `print("상위 3개 상품군 비중(%):",` | 상위 3개 상품군 비중 출력 시작. |
 | 10 | `(group_units.head(3) / len(analyzer.df) * 100).round(1).to_dict())` | 상품군 행 수 ÷ 전체 행 수 × 100. |
 
-#### 셀 35 · `59165639` · 7. 범주형·시계열 분석
+#### 셀 35 · `eb98edd1` · 7. 범주형·시계열 분석
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -952,7 +952,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 17 | `save_figure(fig, "06_line_weekly_sales.png")` | PNG로 저장. |
 | 18 | `plt.show()` | 화면에 표시. |
 
-#### 셀 38 · `bbab6798` · 8. RFM 고객 세분화
+#### 셀 38 · `605171a0` · 8. RFM 고객 세분화
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -967,20 +967,20 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 10 | `.to_dict())` | (사전으로 바꿈) |
 | 11 | `rfm.head()` | 앞 5명 표시. |
 
-#### 셀 39 · `20ed1060` · 8. RFM 고객 세분화
+#### 셀 39 · `e971bfd7` · 8. RFM 고객 세분화
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
 | 1 | `rfm[["Recency", "Frequency", "Monetary"]].describe()` | R·F·M 값 분포 요약. |
 
-#### 셀 40 · `1f637a0d` · 8. RFM 고객 세분화
+#### 셀 40 · `ac72badc` · 8. RFM 고객 세분화
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
 | 1 | `segment_summary = analyzer.summarize_segments()` | 세그먼트 요약 표를 받는다. |
 | 2 | `segment_summary` | 표 표시. |
 
-#### 셀 41 · `8bc62e77` · 8. RFM 고객 세분화
+#### 셀 41 · `b8f7bde4` · 8. RFM 고객 세분화
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -994,7 +994,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 8 | `save_figure(fig, "07_bar_segment_customers.png")` | PNG로 저장. |
 | 9 | `plt.show()` | 화면에 표시. |
 
-#### 셀 42 · `9bbbe47b` · 8. RFM 고객 세분화
+#### 셀 42 · `8079d42e` · 8. RFM 고객 세분화
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -1008,7 +1008,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 9 | `save_figure(fig, "08_heatmap_rf_monetary.png")` | PNG로 저장. |
 | 10 | `plt.show()` | 화면에 표시. |
 
-#### 셀 43 · `a570bf7c` · 8. RFM 고객 세분화
+#### 셀 43 · `eed02888` · 8. RFM 고객 세분화
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |
@@ -1025,7 +1025,7 @@ Kaggle 노트북에서 실행하는 스크립트다. 함수 네 개가 '기간 �
 | 13 | `plt.show()` | 화면에 표시. |
 | 15 | `rfm[["Recency", "Frequency", "Monetary"]].corr(method="spearman").round(3)` | 고객 단위 R·F·M의 Spearman 상관행렬. |
 
-#### 셀 44 · `bb378d48` · 8. RFM 고객 세분화
+#### 셀 44 · `66635c69` · 8. RFM 고객 세분화
 
 | 셀 내부 줄 | 해당 코드 | 쉬운 설명 |
 | --- | --- | --- |

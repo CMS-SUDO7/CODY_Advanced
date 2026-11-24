@@ -108,6 +108,10 @@ def to_grayscale(images):
 
     마지막 축(RGB 3채널)과 가중치 벡터(3,)의 행렬곱 한 번으로
     모든 이미지·모든 픽셀을 반복문 없이 변환한다.
+    NumPy 배열은 같은 자료형의 값을 연속된 메모리에 담으므로,
+    이 계산은 미리 컴파일된 C 루프(가능하면 CPU SIMD 명령)로 돈다.
+    값마다 자료형을 확인하는 파이썬 반복문보다 훨씬 빠르다.
+    참고: https://numpy.org/doc/stable/user/whatisnumpy.html
     """
     return images.astype(np.float64) @ GRAY_WEIGHTS
 

@@ -140,8 +140,12 @@ print(analyzer.summarize_segments())
 | --- | --- | --- |
 | 결측치 | FN·Active 빈칸 → 0, 회원 상태·뉴스 빈도는 그룹 최빈값, 나이는 회원 상태별 중앙값, 설명은 같은 상품코드 최빈값. 나이의 그룹 키인 회원 상태를 먼저 채움 | 나이 528행·설명 43행 등 대치, 남은 결측 0 |
 | 이미지 | JPG를 `(96, 64, 3)`으로 줄여 `(3000, 96, 64, 3)`로 쌓고, 흑백 변환 후 `axis=(1, 2)`로 평균·표준편차 | 반복문 계산과의 최대 차이 0.0 |
-| 이상치 | IQR 1.5배 경계로 자르기(clipping), 분포·상관 분석에만 사용 | price 3,476행(2.35%), 상품 판매량 205개(6.83%) |
+| 이상치 | IQR 1.5배 경계로 자르기(clipping), 분포·상관 분석에만 사용. 분위수 기반이라 정규분포 가정이 필요 없고 극단값에 강함 | price 3,476행(2.35%), 상품 판매량 205개(6.83%) |
 | 상관 | 상품 단위 Pearson(원본)과 Spearman(처리 후) 비교 | 설명 길이-가격 0.49, 사진 밝기-가격 -0.20, 사진 밝기-판매량 -0.02 |
+
+**IQR을 고른 이유와 한계**: 상품별 판매 수량에 10,000개짜리 상품 하나를 추가해 보면, '평균 + 3×표준편차' 상한은 148.3개에서 606.4개로 4배가 되지만 IQR 상한은 97.5개 그대로입니다. 평균·표준편차는 극단값에 끌려가고, IQR은 정렬 위치로 계산하기 때문입니다. 정규분포라면 IQR 1.5배 경계 밖 값은 약 0.7%입니다. 하지만 판매 수량처럼 오른쪽 꼬리가 긴 분포(왜도 3.16)에서는 경계 밖이 6.83%로 10배 가까이 늘고, 하한(−10.5개)은 실제 최솟값(10개)보다 낮아 아래쪽 이상치를 하나도 잡지 못합니다. log10을 씌운 뒤 IQR을 적용하면 경계가 11.5~149.3개가 되어 위쪽 56개(1.87%)와 아래쪽 3개를 모두 잡습니다. 자세한 설명은 [기초·핵심 지식](docs/basic_knowledge.md)의 「IQR과 이상치」에 있습니다.
+
+**NumPy 배열 연산이 빠른 이유**: 배열이 같은 자료형의 값을 연속된 메모리에 담고, 반복을 미리 컴파일된 C 코드와 CPU의 SIMD 명령으로 처리하기 때문입니다(NumPy 공식 문서 [What is NumPy?](https://numpy.org/doc/stable/user/whatisnumpy.html), [CPU/SIMD optimizations](https://numpy.org/doc/stable/reference/simd/index.html)). 그래서 이미지 3,000장의 흑백 변환과 통계를 반복문 없이 배열 연산 몇 번으로 처리합니다.
 
 ## 한계와 개선 방향
 
@@ -205,7 +209,7 @@ print(analyzer.summarize_segments())
 | 이미지 히스토그램·엣지 피처 | 보너스 1 | `calculate_image_features()` | 구현: `image_edge`, `image_hist_1~4` |
 | 코호트 분석, Plotly | 보너스 2·3 | - | 미구현 |
 
-- 노트북 실행 증거는 [outputs/run_log.txt](outputs/run_log.txt)입니다. 이미지 캐시를 지운 상태(`--fresh`)에서 새 커널로 실행했고, 코드 셀 28개가 모두 실행되어 오류·stderr 출력 0건, 소요 시간 29.5초, 그림 9개 저장을 기록했습니다. 로그 끝의 nbconvert 출력에 나오는 `RuntimeWarning`·`WARNING` 두 줄은 Windows에서 Jupyter 커널 통신 방식에 대해 나오는 안내이며 노트북 셀의 오류가 아닙니다.
+- 노트북 실행 증거는 [outputs/run_log.txt](outputs/run_log.txt)입니다. 이미지 캐시를 지운 상태(`--fresh`)에서 새 커널로 실행했고, 코드 셀 28개가 모두 실행되어 오류·stderr 출력 0건, 소요 시간 29.7초, 그림 9개 저장을 기록했습니다. 로그 끝의 nbconvert 출력에 나오는 `RuntimeWarning`·`WARNING` 두 줄은 Windows에서 Jupyter 커널 통신 방식에 대해 나오는 안내이며 노트북 셀의 오류가 아닙니다.
 - 6종 차트 9개 모두 제목과 x·y축 레이블이 있습니다. 박스플롯의 x축에는 처리 전후 행 수를 적었습니다.
 - 사용 라이브러리는 NumPy·Pandas·Matplotlib·Seaborn과 표준 라이브러리(pathlib, shutil, concurrent.futures)뿐입니다. JPG는 미션이 허용한 `imread()`(`matplotlib.pyplot.imread`)로 읽습니다. Matplotlib이 JPG를 해독할 때 내부적으로 Pillow를 쓰지만, 코드에서 Pillow를 직접 부르지 않고 크기 조절·흑백 변환·통계는 NumPy 배열 연산으로 직접 합니다. OpenCV·scikit-learn·자동 EDA 라이브러리는 쓰지 않았습니다.
 - `scripts/make_hm_sample.py`는 Kaggle 노트북에서 실제로 실행한 추출 코드를 함수 단위로 정리한 것입니다. 정리 후 버전을 Kaggle에서 다시 실행해 보지는 않았습니다.
