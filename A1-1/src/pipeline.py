@@ -21,7 +21,6 @@ import pandas as pd
 TRANSACTIONS_FILE = "transactions_sample.csv"
 ARTICLES_FILE = "articles_sample.csv"
 CUSTOMERS_FILE = "customers_sample.csv"
-ARTICLE_ID_DIGITS = 10               # 상품 ID는 앞자리 0을 포함한 10자리
 
 # ----- 이미지 처리 상수 -----
 IMAGE_HEIGHT = 96                    # 원본 1750x1166(세로x가로)을
@@ -47,13 +46,13 @@ def calculate_iqr_bounds(values, multiplier=DEFAULT_IQR_MULTIPLIER):
         IQR   = Q3 - Q1
         하한  = Q1 - multiplier * IQR
         상한  = Q3 + multiplier * IQR
+
+    Q1·Q3는 NumPy 백분위수로 구한다. nanpercentile은 결측(NaN)을
+    건너뛰므로 pandas의 quantile()과 결과가 같다.
     """
-    q1 = values.quantile(0.25)
-    q3 = values.quantile(0.75)
+    q1, q3 = np.nanpercentile(values, [25, 75])
     iqr = q3 - q1
-    lower = q1 - multiplier * iqr
-    upper = q3 + multiplier * iqr
-    return lower, upper
+    return q1 - multiplier * iqr, q3 + multiplier * iqr
 
 
 def read_image_resized(path, height=IMAGE_HEIGHT, width=IMAGE_WIDTH):
@@ -76,9 +75,9 @@ def load_product_images(image_dir, article_ids, cache_path=None,
     줄인 배열을 .npz로 저장해 두고 다음 실행부터 그 파일을 읽는다.
     캐시의 상품 ID 순서가 요청과 다르면 캐시를 쓰지 않는다.
 
-    max_workers가 2 이상이면 스레드 여러 개가 파일을 동시에 읽는다.
-    JPG 해독은 GIL(한 번에 한 스레드만 파이썬 코드를 실행하는 잠금)을
-    풀고 C 코드로 진행되므로 스레드로도 빨라진다. 1이면 한 장씩 읽는다.
+    스레드 max_workers개가 파일을 동시에 읽는다. JPG 해독은
+    GIL(한 번에 한 스레드만 파이썬 코드를 실행하는 잠금)을 풀고
+    C 코드로 진행되므로 스레드로도 빨라진다. 1이면 한 장씩 읽는다.
     """
     article_ids = list(article_ids)
     if cache_path is not None and Path(cache_path).exists():
@@ -89,12 +88,9 @@ def load_product_images(image_dir, article_ids, cache_path=None,
     # 파일 읽기는 한 장씩(또는 스레드별로 한 장씩) 할 수밖에 없다.
     # 통계 계산은 아래에서 쌓은 배열 하나로 한다.
     paths = [Path(image_dir) / f"{aid}.jpg" for aid in article_ids]
-    if max_workers > 1:
-        # map은 입력 순서대로 결과를 돌려주므로 ID와 이미지 순서가 같다.
-        with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            resized = list(executor.map(read_image_resized, paths))
-    else:
-        resized = [read_image_resized(path) for path in paths]
+    # map은 입력 순서대로 결과를 돌려주므로 ID와 이미지 순서가 같다.
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        resized = list(executor.map(read_image_resized, paths))
     images = np.stack(resized)               # (N, H, W, 3)
 
     if cache_path is not None:
@@ -171,11 +167,7 @@ class DataAnalyzer:
                                dtype=id_types)
         customers = pd.read_csv(self.data_dir / CUSTOMERS_FILE,
                                 dtype=id_types)
-
-        # 상품 ID의 앞자리 0이 빠지지 않도록 10자리 문자열로 맞춘다.
-        for table in (transactions, articles):
-            table["article_id"] = (table["article_id"]
-                                   .str.zfill(ARTICLE_ID_DIGITS))
+        # ID를 문자열로 읽으므로 상품 ID의 앞자리 0(0108775015)이 그대로 남는다.
 
         df = transactions.merge(articles, on="article_id", how="left")
         df = df.merge(customers, on="customer_id", how="left")
@@ -210,6 +202,8 @@ class DataAnalyzer:
         """
         if columns is None:
             raise ValueError("처리할 columns 를 지정하세요.")
+        if strategy == "constant" and fallback_value is None:
+            raise ValueError("constant 전략에는 fallback_value 가 필요합니다.")
 
         if strategy == "drop":
             before = len(self.df)
@@ -238,22 +232,18 @@ class DataAnalyzer:
         """
         if group_col is None:
             raise ValueError("그룹 전략에는 group_col 이 필요합니다.")
-        grouped = self.df.groupby(group_col)[column]
-        if strategy == "group_mean":
-            return grouped.transform("mean")
-        if strategy == "group_median":
-            return grouped.transform("median")
-        if strategy == "group_mode":
-            return grouped.transform(self._first_mode)
-        raise ValueError(f"지원하지 않는 strategy: {strategy}")
+        statistics = {"group_mean": "mean", "group_median": "median",
+                      "group_mode": self._first_mode}
+        if strategy not in statistics:
+            raise ValueError(f"지원하지 않는 strategy: {strategy}")
+        return self.df.groupby(group_col)[column].transform(
+            statistics[strategy])
 
     @staticmethod
     def _first_mode(values):
         """그룹 하나의 최빈값. 동률이면 정렬상 첫 값, 전부 결측이면 NaN."""
         modes = values.mode()
-        if modes.empty:
-            return np.nan
-        return modes.iloc[0]
+        return np.nan if modes.empty else modes.iloc[0]
 
     def _fill_remaining(self, column, fallback_value):
         """그룹 통계로도 채우지 못한 칸(그룹 전체가 결측)을 처리한다."""
@@ -270,7 +260,8 @@ class DataAnalyzer:
     def add_text_features(self, name_col="prod_name",
                           desc_col="detail_desc"):
         """상품명 단어 수와 상세 설명 글자 수 컬럼을 self.df에 추가한다."""
-        names = self.df[name_col].fillna("").str.strip()
+        # split()은 앞뒤·연속 공백을 알아서 무시하므로 strip이 필요 없다.
+        names = self.df[name_col].fillna("")
         descriptions = self.df[desc_col].fillna("").str.strip()
         self.df["name_word_count"] = names.str.split().str.len()
         self.df["desc_length"] = descriptions.str.len()
@@ -305,10 +296,9 @@ class DataAnalyzer:
         data를 주면 그 표(예: 상품 단위 요약)에서 찾는다.
         반환: (이상치 행 DataFrame, 하한, 상한)
         """
-        if data is None:
-            data = self.df
+        data = self.df if data is None else data
         lower, upper = calculate_iqr_bounds(data[column], threshold)
-        is_outlier = (data[column] < lower) | (data[column] > upper)
+        is_outlier = ~data[column].between(lower, upper)   # 경계 밖
         return data[is_outlier], lower, upper
 
     def clip_outliers(self, columns, threshold=DEFAULT_IQR_MULTIPLIER,
@@ -318,8 +308,7 @@ class DataAnalyzer:
         행을 지우지 않고 값만 경계로 옮긴다(capping). 원본은 그대로
         두므로 RFM 같은 금액 계산에는 원본을 계속 쓸 수 있다.
         """
-        if data is None:
-            data = self.df
+        data = self.df if data is None else data
         clipped = data.copy()
         for column in columns:
             lower, upper = calculate_iqr_bounds(clipped[column], threshold)
@@ -331,8 +320,7 @@ class DataAnalyzer:
     # ------------------------------------------------------------------
     def summarize_numeric(self, columns, data=None):
         """평균·중앙값·표준편차·사분위수 표를 반환한다."""
-        if data is None:
-            data = self.df
+        data = self.df if data is None else data
         target = data[columns]
         return pd.DataFrame({
             "mean": target.mean(),
@@ -344,8 +332,7 @@ class DataAnalyzer:
 
     def calculate_correlations(self, columns, data=None, method="pearson"):
         """지정 컬럼끼리의 상관행렬(pearson 또는 spearman)을 반환한다."""
-        if data is None:
-            data = self.df
+        data = self.df if data is None else data
         return data[columns].corr(method=method)
 
     def summarize_articles(self, article_col="article_id",
@@ -372,7 +359,8 @@ class DataAnalyzer:
                         .set_index(article_col))
         return sales.join(article_info).reset_index()
 
-    def calculate_weekly_sales(self, date_col="t_dat", price_col="price"):
+    def calculate_weekly_sales(self, date_col="t_dat", price_col="price",
+                               customer_col="customer_id"):
         """주별 판매 수량·매출 합계·구매 고객 수를 반환한다.
 
         주는 월요일 시작이다. 첫 주·마지막 주는 일부 날짜만 포함할 수
@@ -382,7 +370,7 @@ class DataAnalyzer:
         weekly = self.df.groupby(week_start).agg(
             units_sold=(price_col, "size"),
             revenue=(price_col, "sum"),
-            customers=("customer_id", "nunique"),
+            customers=(customer_col, "nunique"),
             day_count=(date_col, "nunique"),
         )
         weekly.index.name = "week_start"
@@ -437,10 +425,9 @@ class DataAnalyzer:
         난다. rank(method="first")로 동률에도 서로 다른 순위를 준다.
         """
         ranks = values.rank(method="first")
-        labels = list(range(1, n_bins + 1))
-        if not higher_is_better:
-            labels = labels[::-1]
-        return pd.qcut(ranks, q=n_bins, labels=labels).astype(int)
+        labels = (range(1, n_bins + 1) if higher_is_better
+                  else range(n_bins, 0, -1))   # 작을수록 좋으면 5점부터
+        return pd.qcut(ranks, q=n_bins, labels=list(labels)).astype(int)
 
     @staticmethod
     def _fixed_bin_score(values, edges):
